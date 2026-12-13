@@ -1,0 +1,5 @@
+{
+  "name": "Streambert",
+  "description": "Browse, track, and stream movies, TV series, and anime with TMDB metadata, watchlist management, watch history, and multi-source playback.",
+  "requestFramePermissions": []
+}
