@@ -44,12 +44,3 @@ Most streaming web apps break behind API keys, drown you in redirect popups, or 
 - **DeVideoSrc** — German (`DE`) multi-source embeds
 - **Frembed** — French (`FR`) movie & series streams
 
----
-
-## 🚀 Quick Start (Local Development)
-
-### 1. Clone & Install
-```bash
-git clone https://github.com/<your-username>/KinoDrift.git
-cd KinoDrift
-npm install
