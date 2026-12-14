@@ -136,9 +136,7 @@ export default function AuthModal({
       onClick={(e) => !required && e.target === e.currentTarget && onClose?.()}
       style={{
         zIndex: 10000,
-        background: required
-          ? "radial-gradient(circle at 20% 20%, rgba(0, 210, 255, 0.14), transparent 45%), radial-gradient(circle at 80% 80%, rgba(255, 107, 53, 0.14), transparent 45%), #090b10"
-          : undefined,
+        background: required ? "#090b10" : undefined,
       }}
     >
       <div
@@ -194,14 +192,11 @@ export default function AuthModal({
               width: required ? 148 : 96,
               height: required ? 148 : 96,
               marginBottom: 14,
-              borderRadius: 24,
-              padding: 3,
-              background: "linear-gradient(135deg, #00d2ff, #ff6b35)",
-              boxShadow:
-                "0 0 36px rgba(0, 210, 255, 0.25), 0 0 36px rgba(255, 107, 53, 0.2)",
+              borderRadius: 20,
+              overflow: "hidden",
             }}
           >
-            <KinoDriftLogo style={{ borderRadius: 21 }} />
+            <KinoDriftLogo style={{ borderRadius: 20 }} />
           </div>
           <div
             style={{

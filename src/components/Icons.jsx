@@ -1,6 +1,6 @@
 export const KinoDriftLogo = ({ style }) => (
   <img
-    src="/assets/aistudio/IMG_2862_e99ef770.jpeg"
+    src="/kinodrift-logo.png"
     alt="KinoDrift"
     width="44"
     height="44"

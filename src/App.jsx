@@ -1163,14 +1163,11 @@ export default function App() {
           style={{
             width: 128,
             height: 128,
-            borderRadius: 24,
-            padding: 3,
-            background: "linear-gradient(135deg, #00d2ff, #ff6b35)",
-            boxShadow:
-              "0 0 36px rgba(0, 210, 255, 0.25), 0 0 36px rgba(255, 107, 53, 0.2)",
+            borderRadius: 20,
+            overflow: "hidden",
           }}
         >
-          <KinoDriftLogo style={{ borderRadius: 21 }} />
+          <KinoDriftLogo style={{ borderRadius: 20 }} />
         </div>
         <div className="spinner" />
       </div>
@@ -1255,15 +1252,12 @@ export default function App() {
                 style={{
                   width: 64,
                   height: 64,
-                  borderRadius: 15,
-                  padding: 2.5,
-                  background: "linear-gradient(135deg, #00d2ff, #ff6b35)",
-                  boxShadow:
-                    "0 0 22px rgba(0, 210, 255, 0.35), 0 0 22px rgba(255, 107, 53, 0.25)",
+                  borderRadius: 14,
+                  overflow: "hidden",
                   flexShrink: 0,
                 }}
               >
-                <KinoDriftLogo style={{ borderRadius: 12.5 }} />
+                <KinoDriftLogo style={{ borderRadius: 14 }} />
               </div>
               <div>
                 <div
