@@ -38,8 +38,10 @@ import UpdateModal from "./components/UpdateModal";
 import { useGamepadNav } from "./utils/useGamepadNav";
 import { KinoDriftLogo, SearchIcon } from "./components/Icons";
 import {
+  isAdminUser,
   onAuthChange,
   checkRedirectSignIn,
+  syncUserProfile,
   formatAuthError,
   loadUserCloudData,
   saveUserCloudData,
@@ -52,6 +54,7 @@ const TVPage = lazy(() => import("./pages/TVPage"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
+const AdminPage = lazy(() => import("./pages/AdminPage"));
 import {
   checkForUpdatesWithFallback,
   DEFAULT_UPDATE_SOURCE,
@@ -77,7 +80,13 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      /^\/admin\/?$/.test(window.location.pathname),
+  );
   const userRef = useRef(null);
+  const syncedProfileUidRef = useRef(null);
   const cloudHydratedRef = useRef(false);
 
   // Navigation history stack for Ctrl+Z back navigation
@@ -125,6 +134,15 @@ export default function App() {
   const [watchingEpisode, setWatchingEpisode] = useState(null);
   const watchStartRef = useRef(null);
 
+  // ── Track secret /admin route on browser navigation ─────────────────────────
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(/^\/admin\/?$/.test(window.location.pathname));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   // ── Firebase Auth & per-user Firestore cloud sync ───────────────────────────
   useEffect(() => {
     checkRedirectSignIn().catch((err) => {
@@ -139,6 +157,7 @@ export default function App() {
       setAuthError(null);
 
       if (!firebaseUser) {
+        syncedProfileUidRef.current = null;
         cloudHydratedRef.current = false;
         setSaved({});
         setSavedOrder(null);
@@ -153,6 +172,10 @@ export default function App() {
       }
 
       const uid = firebaseUser.uid;
+      if (syncedProfileUidRef.current !== uid) {
+        syncedProfileUidRef.current = uid;
+        syncUserProfile(firebaseUser);
+      }
       cloudHydratedRef.current = false;
 
       // Immediately hydrate per-user local cache so sign-in never hangs
@@ -1144,6 +1167,59 @@ export default function App() {
     },
     [navigate],
   );
+
+  // Secret /admin route: strictly gated by admin check; all others get plain 404 Not Found
+  if (isAdminRoute) {
+    if (!authReady) return null;
+    if (!isAdminUser(user)) {
+      return (
+        <div
+          style={{
+            minHeight: "100vh",
+            background: "#ffffff",
+            color: "#111111",
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 24,
+          }}
+        >
+          <h1 style={{ fontSize: 28, fontWeight: 600, margin: 0 }}>
+            404 Not Found
+          </h1>
+        </div>
+      );
+    }
+    return (
+      <ErrorBoundary>
+        <Suspense
+          fallback={
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                background: "#090b10",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <div className="spinner" />
+            </div>
+          }
+        >
+          <AdminPage
+            user={user}
+            onExitAdmin={() => {
+              window.history.pushState({}, "", "/");
+              setIsAdminRoute(false);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
 
   if (!apiKeyLoaded || !authReady) {
     return (

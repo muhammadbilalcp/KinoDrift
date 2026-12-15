@@ -1,0 +1,1119 @@
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { KinoDriftLogo, CloseIcon } from "../components/Icons";
+import { fetchAllUsers, updateUserDocument } from "../utils/firebase";
+
+const CORE_FIELDS = new Set(["uid", "email", "displayName", "photoURL", "lastLogin"]);
+
+function toMillis(val) {
+  if (!val) return 0;
+  if (typeof val === "number") return val;
+  if (typeof val === "string") {
+    const t = Date.parse(val);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  if (typeof val?.toMillis === "function") return val.toMillis();
+  if (typeof val?.seconds === "number") return val.seconds * 1000;
+  return 0;
+}
+
+function formatTimestamp(val) {
+  const ms = toMillis(val);
+  if (!ms) return "—";
+  try {
+    return new Date(ms).toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return String(val);
+  }
+}
+
+function serializeForEditor(docData) {
+  const clean = {};
+  for (const [k, v] of Object.entries(docData || {})) {
+    if (v && typeof v.toDate === "function") {
+      clean[k] = v.toDate().toISOString();
+    } else if (v && typeof v === "object" && typeof v.seconds === "number" && typeof v.nanoseconds === "number") {
+      clean[k] = new Date(v.seconds * 1000).toISOString();
+    } else {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function summarizeValue(val) {
+  if (val === null || val === undefined) return "null";
+  if (typeof val === "boolean" || typeof val === "number") return String(val);
+  if (typeof val === "string") return val.length > 48 ? `${val.slice(0, 48)}…` : val;
+  if (Array.isArray(val)) return `${val.length} item${val.length === 1 ? "" : "s"}`;
+  if (typeof val?.toDate === "function" || typeof val?.seconds === "number") {
+    return formatTimestamp(val);
+  }
+  if (typeof val === "object") {
+    const keys = Object.keys(val);
+    return `${keys.length} entr${keys.length === 1 ? "y" : "ies"}`;
+  }
+  return String(val);
+}
+
+export function PlainNotFound() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "#ffffff",
+        color: "#111111",
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+      }}
+    >
+      <div style={{ textAlign: "center" }}>
+        <h1 style={{ fontSize: 28, fontWeight: 600, margin: 0 }}>404 Not Found</h1>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminPage({ user, onExitAdmin }) {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [search, setSearch] = useState("");
+  const [editingUser, setEditingUser] = useState(null);
+  const [editTab, setEditTab] = useState("fields"); // "fields" | "json"
+  const [editDisplayName, setEditDisplayName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [newFieldKey, setNewFieldKey] = useState("");
+  const [newFieldVal, setNewFieldVal] = useState("");
+  const [editExtras, setEditExtras] = useState({});
+  const [extraDrafts, setExtraDrafts] = useState({});
+  const [jsonText, setJsonText] = useState("");
+  const [saveError, setSaveError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [copiedUid, setCopiedUid] = useState(null);
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const parseFieldInput = (rawVal) => {
+    const trimmed = rawVal.trim();
+    if (trimmed === "true") return true;
+    if (trimmed === "false") return false;
+    if (trimmed === "null") return null;
+    if (trimmed !== "" && !Number.isNaN(Number(trimmed))) return Number(trimmed);
+    if (
+      (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]"))
+    ) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return rawVal;
+      }
+    }
+    return rawVal;
+  };
+
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await fetchAllUsers();
+      list.sort((a, b) => toMillis(b.lastLogin) - toMillis(a.lastLogin));
+      setUsers(list);
+    } catch (err) {
+      setError(
+        err?.code === "permission-denied"
+          ? `Permission denied reading Firestore \`users\` collection. Paste these rules in Firebase Console → Firestore Database → Rules (using your UID "${user?.uid || ""}"):\n\nrules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{userId} {\n      allow read, write: if request.auth != null && (request.auth.uid == userId || request.auth.uid == "${user?.uid || ""}");\n    }\n  }\n}`
+          : err?.message || "Failed to load users from Firestore.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.uid]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  const openEditor = (u) => {
+    const serialized = serializeForEditor(u);
+    setEditingUser(u);
+    setEditTab("fields");
+    setEditDisplayName(serialized.displayName || "");
+    setEditEmail(serialized.email || "");
+    const extras = {};
+    const drafts = {};
+    for (const [k, v] of Object.entries(serialized)) {
+      if (!CORE_FIELDS.has(k)) {
+        extras[k] = v;
+        drafts[k] =
+          typeof v === "object" && v !== null
+            ? JSON.stringify(v)
+            : v === null
+              ? "null"
+              : String(v);
+      }
+    }
+    setEditExtras(extras);
+    setExtraDrafts(drafts);
+    setNewFieldKey("");
+    setNewFieldVal("");
+    setJsonText(JSON.stringify(serialized, null, 2));
+    setSaveError(null);
+  };
+
+  const handleAddCustomField = () => {
+    const key = newFieldKey.trim();
+    if (!key) return;
+    if (key === "uid") {
+      setSaveError("Cannot overwrite document UID.");
+      return;
+    }
+    const parsed = parseFieldInput(newFieldVal);
+    const nextExtras = { ...editExtras, [key]: parsed };
+    const nextDrafts = {
+      ...extraDrafts,
+      [key]:
+        typeof parsed === "object" && parsed !== null
+          ? JSON.stringify(parsed)
+          : parsed === null
+            ? "null"
+            : String(parsed),
+    };
+    setEditExtras(nextExtras);
+    setExtraDrafts(nextDrafts);
+    setJsonText(
+      JSON.stringify(
+        {
+          ...serializeForEditor(editingUser),
+          displayName: editDisplayName,
+          email: editEmail,
+          ...nextExtras,
+        },
+        null,
+        2,
+      ),
+    );
+    setNewFieldKey("");
+    setNewFieldVal("");
+    setSaveError(null);
+  };
+
+  const handleUpdateExtraField = (key, rawVal) => {
+    setExtraDrafts((prev) => ({ ...prev, [key]: rawVal }));
+    setEditExtras((prev) => ({ ...prev, [key]: parseFieldInput(rawVal) }));
+  };
+
+  const handleRemoveExtraField = (key) => {
+    setEditExtras((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setExtraDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleSaveUser = async () => {
+    if (!editingUser) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      let payload;
+      let replace = false;
+
+      if (editTab === "json") {
+        let parsed;
+        try {
+          parsed = JSON.parse(jsonText);
+        } catch (parseErr) {
+          setSaveError(`Invalid JSON: ${parseErr.message}`);
+          setSaving(false);
+          return;
+        }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          setSaveError("Document JSON must be an object.");
+          setSaving(false);
+          return;
+        }
+        // Preserve original Firestore lastLogin timestamp if unchanged
+        payload = {
+          ...parsed,
+          uid: editingUser.uid,
+          lastLogin: editingUser.lastLogin ?? parsed.lastLogin ?? null,
+        };
+        replace = true;
+      } else {
+        payload = {
+          uid: editingUser.uid,
+          displayName: editDisplayName.trim(),
+          email: editEmail.trim(),
+          photoURL: editingUser.photoURL || "",
+          lastLogin: editingUser.lastLogin ?? null,
+          ...editExtras,
+        };
+        replace = true;
+      }
+
+      await updateUserDocument(editingUser.uid, payload, { replace });
+      setEditingUser(null);
+      showToast(`Updated user ${payload.email || payload.uid}`);
+      await loadUsers();
+    } catch (err) {
+      setSaveError(
+        err?.code === "permission-denied"
+          ? "Permission denied writing to Firestore. Make sure your Firestore rules allow your admin UID to write to /users/{userId}."
+          : err?.message || "Failed to save user changes.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        (u.email || "").toLowerCase().includes(q) ||
+        (u.displayName || "").toLowerCase().includes(q) ||
+        (u.uid || "").toLowerCase().includes(q),
+    );
+  }, [users, search]);
+
+  const stats = useMemo(() => {
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    let activeToday = 0;
+    let totalSaved = 0;
+    for (const u of users) {
+      if (toMillis(u.lastLogin) >= dayAgo) activeToday += 1;
+      if (u.saved && typeof u.saved === "object") {
+        totalSaved += Object.keys(u.saved).length;
+      }
+    }
+    return { total: users.length, activeToday, totalSaved };
+  }, [users]);
+
+  const copyUid = (uid) => {
+    navigator.clipboard?.writeText(uid).catch(() => {});
+    setCopiedUid(uid);
+    setTimeout(() => setCopiedUid(null), 1500);
+  };
+
+  return (
+    <div
+      style={{
+        height: "100vh",
+        overflowY: "auto",
+        background: "#090b10",
+        color: "#f1f5f9",
+        fontFamily: "var(--font-body, 'DM Sans', sans-serif)",
+      }}
+    >
+      {/* Top Admin Header */}
+      <header
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 50,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 16,
+          padding: "16px 32px",
+          background: "rgba(10, 12, 18, 0.94)",
+          backdropFilter: "blur(12px)",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ width: 48, height: 48, borderRadius: 12, overflow: "hidden" }}>
+            <KinoDriftLogo style={{ borderRadius: 12 }} />
+          </div>
+          <div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: "var(--font-display, 'Bebas Neue', sans-serif)",
+                  fontSize: 28,
+                  letterSpacing: 2.5,
+                  lineHeight: 1,
+                }}
+              >
+                KINODRIFT ADMIN
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: 1,
+                  padding: "3px 8px",
+                  borderRadius: 6,
+                  background: "rgba(229, 9, 20, 0.16)",
+                  color: "#ff5c66",
+                  border: "1px solid rgba(229, 9, 20, 0.35)",
+                }}
+              >
+                Restricted
+              </span>
+            </div>
+            <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span>Signed in as {user?.email || user?.uid}</span>
+              {user?.uid && (
+                <button
+                  type="button"
+                  onClick={() => copyUid(user.uid)}
+                  style={{
+                    background: "rgba(255,255,255,0.06)",
+                    border: "1px solid rgba(255,255,255,0.12)",
+                    borderRadius: 5,
+                    padding: "2px 7px",
+                    color: copiedUid === user.uid ? "#4ade80" : "#cbd5e1",
+                    fontFamily: "monospace",
+                    fontSize: 11.5,
+                    cursor: "pointer",
+                  }}
+                >
+                  {copiedUid === user.uid ? "UID Copied!" : `UID: ${user.uid}`}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            type="button"
+            onClick={loadUsers}
+            disabled={loading}
+            className="btn btn-ghost"
+            style={{
+              padding: "9px 16px",
+              border: "1px solid rgba(255,255,255,0.12)",
+              fontSize: 13,
+            }}
+          >
+            {loading ? "Refreshing…" : "Refresh Users"}
+          </button>
+          <button
+            type="button"
+            onClick={onExitAdmin}
+            className="btn btn-primary"
+            style={{ padding: "9px 16px", fontSize: 13 }}
+          >
+            Back to App
+          </button>
+        </div>
+      </header>
+
+      <main style={{ maxWidth: 1240, margin: "0 auto", padding: "28px 32px 64px" }}>
+        {/* Summary Stats */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+            gap: 16,
+            marginBottom: 24,
+          }}
+        >
+          {[
+            { label: "Total Registered Users", value: stats.total },
+            { label: "Active (Last 24h)", value: stats.activeToday },
+            { label: "Total Watchlist Saves", value: stats.totalSaved },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              style={{
+                background: "#12151e",
+                border: "1px solid rgba(255,255,255,0.08)",
+                borderRadius: 14,
+                padding: "18px 20px",
+              }}
+            >
+              <div style={{ fontSize: 12.5, color: "#94a3b8", marginBottom: 6 }}>
+                {stat.label}
+              </div>
+              <div style={{ fontSize: 30, fontWeight: 700, color: "#ffffff" }}>
+                {stat.value}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Search bar */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 12,
+            marginBottom: 18,
+          }}
+        >
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by email, name, or UID…"
+            className="apikey-input"
+            style={{
+              maxWidth: 380,
+              marginBottom: 0,
+              padding: "10px 14px",
+              fontSize: 14,
+              background: "#12151e",
+            }}
+          />
+          <div style={{ fontSize: 13, color: "#94a3b8" }}>
+            Showing {filteredUsers.length} of {users.length} user{users.length === 1 ? "" : "s"}
+          </div>
+        </div>
+
+        {/* Error banner */}
+        {error && (
+          <div
+            style={{
+              marginBottom: 20,
+              padding: "14px 16px",
+              borderRadius: 12,
+              background: "rgba(239, 68, 68, 0.12)",
+              border: "1px solid rgba(239, 68, 68, 0.35)",
+              color: "#fca5a5",
+              fontSize: 13,
+              lineHeight: 1.55,
+              whiteSpace: "pre-wrap",
+              fontFamily: error.includes("rules_version") ? "monospace" : "inherit",
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Users table */}
+        {loading ? (
+          <div style={{ padding: 64, display: "flex", justifyContent: "center" }}>
+            <div className="spinner" />
+          </div>
+        ) : filteredUsers.length === 0 ? (
+          <div
+            style={{
+              background: "#12151e",
+              border: "1px solid rgba(255,255,255,0.08)",
+              borderRadius: 14,
+              padding: 48,
+              textAlign: "center",
+              color: "#94a3b8",
+            }}
+          >
+            {users.length === 0
+              ? "No user documents found in Firestore `users` collection yet."
+              : "No users match your search filter."}
+          </div>
+        ) : (
+          <div
+            style={{
+              background: "#12151e",
+              border: "1px solid rgba(255,255,255,0.08)",
+              borderRadius: 14,
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ overflowX: "auto" }}>
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  fontSize: 13.5,
+                  textAlign: "left",
+                }}
+              >
+                <thead>
+                  <tr
+                    style={{
+                      background: "rgba(255,255,255,0.03)",
+                      borderBottom: "1px solid rgba(255,255,255,0.08)",
+                      color: "#94a3b8",
+                      fontSize: 12,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.7,
+                    }}
+                  >
+                    <th style={{ padding: "14px 18px" }}>User</th>
+                    <th style={{ padding: "14px 18px" }}>UID</th>
+                    <th style={{ padding: "14px 18px" }}>Last Login</th>
+                    <th style={{ padding: "14px 18px" }}>Stored Fields</th>
+                    <th style={{ padding: "14px 18px", textAlign: "right" }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map((u) => {
+                    const extraEntries = Object.entries(u).filter(
+                      ([k]) => !CORE_FIELDS.has(k),
+                    );
+                    return (
+                      <tr
+                        key={u.uid}
+                        style={{
+                          borderBottom: "1px solid rgba(255,255,255,0.06)",
+                          verticalAlign: "top",
+                        }}
+                      >
+                        <td style={{ padding: "15px 18px", minWidth: 220 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+                            {u.photoURL ? (
+                              <img
+                                src={u.photoURL}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                style={{
+                                  width: 36,
+                                  height: 36,
+                                  borderRadius: "50%",
+                                  objectFit: "cover",
+                                  flexShrink: 0,
+                                }}
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: 36,
+                                  height: 36,
+                                  borderRadius: "50%",
+                                  background: "#232838",
+                                  color: "#e2e8f0",
+                                  fontWeight: 700,
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {(u.displayName || u.email || "?")[0].toUpperCase()}
+                              </div>
+                            )}
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontWeight: 600,
+                                  color: "#ffffff",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                  maxWidth: 200,
+                                }}
+                              >
+                                {u.displayName || "(No display name)"}
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  color: "#94a3b8",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                  maxWidth: 220,
+                                }}
+                              >
+                                {u.email || "—"}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td style={{ padding: "15px 18px", whiteSpace: "nowrap" }}>
+                          <button
+                            type="button"
+                            onClick={() => copyUid(u.uid)}
+                            title="Click to copy UID"
+                            style={{
+                              background: "rgba(255,255,255,0.05)",
+                              border: "1px solid rgba(255,255,255,0.1)",
+                              borderRadius: 6,
+                              padding: "4px 8px",
+                              color: copiedUid === u.uid ? "#4ade80" : "#cbd5e1",
+                              fontFamily: "monospace",
+                              fontSize: 12,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {copiedUid === u.uid ? "Copied!" : u.uid}
+                          </button>
+                        </td>
+
+                        <td
+                          style={{
+                            padding: "15px 18px",
+                            color: "#cbd5e1",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {formatTimestamp(u.lastLogin)}
+                        </td>
+
+                        <td style={{ padding: "15px 18px", maxWidth: 340 }}>
+                          {extraEntries.length === 0 ? (
+                            <span style={{ color: "#64748b", fontSize: 12.5 }}>
+                              No extra fields
+                            </span>
+                          ) : (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 6,
+                              }}
+                            >
+                              {extraEntries.map(([k, v]) => (
+                                <span
+                                  key={k}
+                                  style={{
+                                    fontSize: 11.5,
+                                    padding: "3px 8px",
+                                    borderRadius: 6,
+                                    background: "rgba(255,255,255,0.05)",
+                                    border: "1px solid rgba(255,255,255,0.09)",
+                                    color: "#cbd5e1",
+                                  }}
+                                >
+                                  <strong style={{ color: "#f8fafc" }}>{k}:</strong>{" "}
+                                  {summarizeValue(v)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+
+                        <td style={{ padding: "15px 18px", textAlign: "right" }}>
+                          <button
+                            type="button"
+                            onClick={() => openEditor(u)}
+                            className="btn btn-ghost"
+                            style={{
+                              padding: "7px 14px",
+                              fontSize: 13,
+                              fontWeight: 600,
+                              border: "1px solid rgba(255,255,255,0.15)",
+                              color: "#ffffff",
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && !saving && setEditingUser(null)}
+          style={{ zIndex: 10000 }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 640,
+              maxHeight: "88vh",
+              margin: "0 16px",
+              background: "#131620",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 16,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              boxShadow: "0 24px 70px rgba(0,0,0,0.75)",
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "18px 22px",
+                borderBottom: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              <div>
+                <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "#fff" }}>
+                  Edit User Data
+                </h2>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#94a3b8",
+                    fontFamily: "monospace",
+                    marginTop: 3,
+                  }}
+                >
+                  UID: {editingUser.uid}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !saving && setEditingUser(null)}
+                aria-label="Close"
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: "none",
+                  background: "transparent",
+                  color: "#94a3b8",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+
+            {/* Mode tabs */}
+            <div
+              style={{
+                display: "flex",
+                gap: 8,
+                padding: "12px 22px 0",
+                borderBottom: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              {[
+                { id: "fields", label: "Fields Editor" },
+                { id: "json", label: "Raw JSON Document" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id === "json") {
+                      setJsonText(
+                        JSON.stringify(
+                          {
+                            ...serializeForEditor(editingUser),
+                            displayName: editDisplayName,
+                            email: editEmail,
+                            ...editExtras,
+                          },
+                          null,
+                          2,
+                        ),
+                      );
+                    }
+                    setEditTab(tab.id);
+                    setSaveError(null);
+                  }}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    borderBottom:
+                      editTab === tab.id
+                        ? "2px solid var(--red, #e50914)"
+                        : "2px solid transparent",
+                    padding: "8px 4px 10px",
+                    marginRight: 10,
+                    color: editTab === tab.id ? "#fff" : "#94a3b8",
+                    fontWeight: 600,
+                    fontSize: 13.5,
+                    cursor: "pointer",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: 22, overflowY: "auto", flex: 1 }}>
+              {editTab === "fields" ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <label
+                        style={{
+                          display: "block",
+                          fontSize: 12,
+                          color: "#94a3b8",
+                          marginBottom: 6,
+                        }}
+                      >
+                        Display Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editDisplayName}
+                        onChange={(e) => setEditDisplayName(e.target.value)}
+                        className="apikey-input"
+                        style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        style={{
+                          display: "block",
+                          fontSize: 12,
+                          color: "#94a3b8",
+                          marginBottom: 6,
+                        }}
+                      >
+                        Email
+                      </label>
+                      <input
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="apikey-input"
+                        style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        color: "#cbd5e1",
+                        marginBottom: 10,
+                      }}
+                    >
+                      Document Fields ({Object.keys(editExtras).length})
+                    </div>
+
+                    {Object.keys(editExtras).length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
+                        No additional fields stored on this user document.
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        {Object.entries(editExtras).map(([key, val]) => {
+                          const isComplex = typeof val === "object" && val !== null;
+                          return (
+                            <div
+                              key={key}
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "140px 1fr auto",
+                                gap: 8,
+                                alignItems: "center",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  fontFamily: "monospace",
+                                  color: "#cbd5e1",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                                title={key}
+                              >
+                                {key}
+                              </div>
+                              <input
+                                type="text"
+                                value={extraDrafts[key] ?? ""}
+                                onChange={(e) => handleUpdateExtraField(key, e.target.value)}
+                                className="apikey-input"
+                                style={{
+                                  marginBottom: 0,
+                                  padding: "8px 10px",
+                                  fontSize: 12.5,
+                                  fontFamily: isComplex ? "monospace" : "inherit",
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveExtraField(key)}
+                                style={{
+                                  background: "rgba(239, 68, 68, 0.12)",
+                                  border: "1px solid rgba(239, 68, 68, 0.3)",
+                                  color: "#f87171",
+                                  borderRadius: 6,
+                                  padding: "6px 10px",
+                                  fontSize: 12,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Add new field */}
+                  <div
+                    style={{
+                      paddingTop: 12,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "#94a3b8",
+                        marginBottom: 8,
+                      }}
+                    >
+                      Add New Field (strings, numbers, booleans, or JSON)
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "140px 1fr auto",
+                        gap: 8,
+                      }}
+                    >
+                      <input
+                        type="text"
+                        placeholder="fieldName"
+                        value={newFieldKey}
+                        onChange={(e) => setNewFieldKey(e.target.value)}
+                        className="apikey-input"
+                        style={{ marginBottom: 0, padding: "8px 10px", fontSize: 12.5 }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="value (e.g. pro, true, 42)"
+                        value={newFieldVal}
+                        onChange={(e) => setNewFieldVal(e.target.value)}
+                        className="apikey-input"
+                        style={{ marginBottom: 0, padding: "8px 10px", fontSize: 12.5 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCustomField}
+                        className="btn btn-ghost"
+                        style={{
+                          padding: "8px 12px",
+                          fontSize: 12.5,
+                          border: "1px solid rgba(255,255,255,0.16)",
+                        }}
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 8 }}>
+                    Edit the raw Firestore JSON for <code>users/{editingUser.uid}</code>:
+                  </div>
+                  <textarea
+                    value={jsonText}
+                    onChange={(e) => setJsonText(e.target.value)}
+                    spellCheck={false}
+                    style={{
+                      width: "100%",
+                      minHeight: 320,
+                      background: "#0b0d14",
+                      color: "#e2e8f0",
+                      border: "1px solid rgba(255,255,255,0.14)",
+                      borderRadius: 10,
+                      padding: 14,
+                      fontFamily: "monospace",
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                      resize: "vertical",
+                    }}
+                  />
+                </div>
+              )}
+
+              {saveError && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: "10px 12px",
+                    borderRadius: 8,
+                    background: "rgba(239, 68, 68, 0.12)",
+                    border: "1px solid rgba(239, 68, 68, 0.3)",
+                    color: "#fca5a5",
+                    fontSize: 12.5,
+                  }}
+                >
+                  {saveError}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+                padding: "14px 22px",
+                borderTop: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                disabled={saving}
+                className="btn btn-ghost"
+                style={{ padding: "9px 16px", fontSize: 13.5 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveUser}
+                disabled={saving}
+                className="btn btn-primary"
+                style={{ padding: "9px 20px", fontSize: 13.5, fontWeight: 600 }}
+              >
+                {saving ? "Saving…" : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

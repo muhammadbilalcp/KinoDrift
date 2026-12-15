@@ -13,7 +13,15 @@ import {
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
-import { getFirestore, doc, getDoc, setDoc } from "firebase/firestore";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  getDocs,
+  serverTimestamp,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBX6x-1rzNJkEzvnUgYPzw6uhO9PmFqO5E",
@@ -24,6 +32,25 @@ const firebaseConfig = {
   appId: "1:598160389291:web:57a0f26d26976d922973ee",
   measurementId: "G-CEYV1JEC4T",
 };
+
+// Admin access gate for the secret /admin dashboard
+export const ADMIN_UID = "PASTE_YOUR_UID_HERE";
+export const ADMIN_EMAIL = "mongolance080@gmail.com";
+
+export function isAdminUser(user) {
+  if (!user) return false;
+  if (ADMIN_UID && ADMIN_UID !== "PASTE_YOUR_UID_HERE" && user.uid === ADMIN_UID) {
+    return true;
+  }
+  if (
+    ADMIN_EMAIL &&
+    user.email &&
+    user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -42,10 +69,34 @@ if (typeof window !== "undefined") {
     .catch(() => {});
 }
 
+// Automatically save or update user profile metadata in Firestore `users/{uid}`
+export async function syncUserProfile(user) {
+  if (!user?.uid) return;
+  try {
+    await setDoc(
+      doc(db, "users", user.uid),
+      {
+        uid: user.uid,
+        email: user.email || "",
+        displayName: user.displayName || "",
+        photoURL: user.photoURL || "",
+        lastLogin: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch {
+    // Ignore silently if Firestore rules/network temporarily prevent writing
+  }
+}
+
 export async function checkRedirectSignIn() {
   try {
     const result = await getRedirectResult(auth);
-    return result?.user || null;
+    if (result?.user) {
+      await syncUserProfile(result.user);
+      return result.user;
+    }
+    return null;
   } catch (err) {
     throw err;
   }
@@ -54,6 +105,7 @@ export async function checkRedirectSignIn() {
 export async function signInWithGoogle() {
   try {
     const result = await signInWithPopup(auth, googleProvider);
+    await syncUserProfile(result.user);
     return result.user;
   } catch (err) {
     // If browser blocks popups or environment forbids popups, fall back to redirect
@@ -74,11 +126,14 @@ export async function signUpWithEmail(email, password, displayName = "") {
     await updateProfile(result.user, { displayName: displayName.trim() });
     await result.user.reload();
   }
-  return auth.currentUser || result.user;
+  const finalUser = auth.currentUser || result.user;
+  await syncUserProfile(finalUser);
+  return finalUser;
 }
 
 export async function signInWithEmail(email, password) {
   const result = await signInWithEmailAndPassword(auth, email, password);
+  await syncUserProfile(result.user);
   return result.user;
 }
 
@@ -151,4 +206,24 @@ export async function saveUserCloudData(uid, data) {
   } catch {
     // Silently ignore if Firestore isn't provisioned/rules disallow write yet
   }
+}
+
+// Admin helpers: list and update documents in `users` collection
+export async function fetchAllUsers() {
+  const snapshot = await getDocs(collection(db, "users"));
+  return snapshot.docs.map((d) => ({
+    uid: d.id,
+    ...d.data(),
+  }));
+}
+
+export async function updateUserDocument(uid, data, { replace = false } = {}) {
+  if (!uid) throw new Error("Missing user UID");
+  const payload = {
+    ...data,
+    uid,
+    updatedAt: Date.now(),
+  };
+  await setDoc(doc(db, "users", uid), payload, replace ? {} : { merge: true });
+  return payload;
 }
