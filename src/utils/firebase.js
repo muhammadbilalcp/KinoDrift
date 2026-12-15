@@ -192,15 +192,26 @@ export async function loadUserCloudData(uid) {
   }
 }
 
+function stripUndefined(value) {
+  if (value === undefined) return null;
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (v !== undefined) out[k] = stripUndefined(v);
+  }
+  return out;
+}
+
 export async function saveUserCloudData(uid, data) {
   if (!uid) return;
   try {
     await setDoc(
       doc(db, "users", uid),
-      {
+      stripUndefined({
         ...data,
         updatedAt: Date.now(),
-      },
+      }),
       { merge: true },
     );
   } catch {

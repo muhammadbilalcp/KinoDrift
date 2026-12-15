@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { KinoDriftLogo, CloseIcon } from "../components/Icons";
 import { fetchAllUsers, updateUserDocument } from "../utils/firebase";
+import { imgUrl } from "../utils/api";
 
 const CORE_FIELDS = new Set(["uid", "email", "displayName", "photoURL", "lastLogin"]);
 
@@ -37,7 +38,12 @@ function serializeForEditor(docData) {
   for (const [k, v] of Object.entries(docData || {})) {
     if (v && typeof v.toDate === "function") {
       clean[k] = v.toDate().toISOString();
-    } else if (v && typeof v === "object" && typeof v.seconds === "number" && typeof v.nanoseconds === "number") {
+    } else if (
+      v &&
+      typeof v === "object" &&
+      typeof v.seconds === "number" &&
+      typeof v.nanoseconds === "number"
+    ) {
       clean[k] = new Date(v.seconds * 1000).toISOString();
     } else {
       clean[k] = v;
@@ -46,40 +52,20 @@ function serializeForEditor(docData) {
   return clean;
 }
 
-function summarizeValue(val) {
-  if (val === null || val === undefined) return "null";
-  if (typeof val === "boolean" || typeof val === "number") return String(val);
-  if (typeof val === "string") return val.length > 48 ? `${val.slice(0, 48)}…` : val;
-  if (Array.isArray(val)) return `${val.length} item${val.length === 1 ? "" : "s"}`;
-  if (typeof val?.toDate === "function" || typeof val?.seconds === "number") {
-    return formatTimestamp(val);
+function getProgressKey(item) {
+  if (!item) return "";
+  if (item.media_type === "tv" && item.season != null && item.episode != null) {
+    return `tv_${item.id}_s${item.season}e${item.episode}`;
   }
-  if (typeof val === "object") {
-    const keys = Object.keys(val);
-    return `${keys.length} entr${keys.length === 1 ? "y" : "ies"}`;
-  }
-  return String(val);
+  return `movie_${item.id}`;
 }
 
-export function PlainNotFound() {
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#ffffff",
-        color: "#111111",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-      }}
-    >
-      <div style={{ textAlign: "center" }}>
-        <h1 style={{ fontSize: 28, fontWeight: 600, margin: 0 }}>404 Not Found</h1>
-      </div>
-    </div>
-  );
+function formatWatchItemLabel(item) {
+  const title = item.title || item.name || `#${item.id}`;
+  if (item.media_type === "tv" && item.season != null && item.episode != null) {
+    return `${title} (S${item.season} E${item.episode})`;
+  }
+  return title;
 }
 
 export default function AdminPage({ user, onExitAdmin }) {
@@ -87,6 +73,12 @@ export default function AdminPage({ user, onExitAdmin }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
+
+  // Watch Activity modal state
+  const [activityUser, setActivityUser] = useState(null);
+  const [activityTab, setActivityTab] = useState("history"); // "history" | "watchlist"
+
+  // Edit User modal state
   const [editingUser, setEditingUser] = useState(null);
   const [editTab, setEditTab] = useState("fields"); // "fields" | "json"
   const [editDisplayName, setEditDisplayName] = useState("");
@@ -98,6 +90,7 @@ export default function AdminPage({ user, onExitAdmin }) {
   const [jsonText, setJsonText] = useState("");
   const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
+
   const [toast, setToast] = useState(null);
   const [copiedUid, setCopiedUid] = useState(null);
 
@@ -235,8 +228,6 @@ export default function AdminPage({ user, onExitAdmin }) {
     setSaveError(null);
     try {
       let payload;
-      let replace = false;
-
       if (editTab === "json") {
         let parsed;
         try {
@@ -251,13 +242,11 @@ export default function AdminPage({ user, onExitAdmin }) {
           setSaving(false);
           return;
         }
-        // Preserve original Firestore lastLogin timestamp if unchanged
         payload = {
           ...parsed,
           uid: editingUser.uid,
           lastLogin: editingUser.lastLogin ?? parsed.lastLogin ?? null,
         };
-        replace = true;
       } else {
         payload = {
           uid: editingUser.uid,
@@ -267,10 +256,9 @@ export default function AdminPage({ user, onExitAdmin }) {
           lastLogin: editingUser.lastLogin ?? null,
           ...editExtras,
         };
-        replace = true;
       }
 
-      await updateUserDocument(editingUser.uid, payload, { replace });
+      await updateUserDocument(editingUser.uid, payload, { replace: true });
       setEditingUser(null);
       showToast(`Updated user ${payload.email || payload.uid}`);
       await loadUsers();
@@ -288,25 +276,37 @@ export default function AdminPage({ user, onExitAdmin }) {
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return users;
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      if (
         (u.email || "").toLowerCase().includes(q) ||
         (u.displayName || "").toLowerCase().includes(q) ||
-        (u.uid || "").toLowerCase().includes(q),
-    );
+        (u.uid || "").toLowerCase().includes(q)
+      ) {
+        return true;
+      }
+      // Also allow searching by watched movie/show title!
+      if (Array.isArray(u.history)) {
+        return u.history.some((h) =>
+          (h.title || h.name || "").toLowerCase().includes(q),
+        );
+      }
+      return false;
+    });
   }, [users, search]);
 
   const stats = useMemo(() => {
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     let activeToday = 0;
+    let totalWatched = 0;
     let totalSaved = 0;
     for (const u of users) {
       if (toMillis(u.lastLogin) >= dayAgo) activeToday += 1;
+      if (Array.isArray(u.history)) totalWatched += u.history.length;
       if (u.saved && typeof u.saved === "object") {
         totalSaved += Object.keys(u.saved).length;
       }
     }
-    return { total: users.length, activeToday, totalSaved };
+    return { total: users.length, activeToday, totalWatched, totalSaved };
   }, [users]);
 
   const copyUid = (uid) => {
@@ -314,6 +314,18 @@ export default function AdminPage({ user, onExitAdmin }) {
     setCopiedUid(uid);
     setTimeout(() => setCopiedUid(null), 1500);
   };
+
+  const activityHistory = useMemo(() => {
+    if (!activityUser || !Array.isArray(activityUser.history)) return [];
+    return [...activityUser.history].sort(
+      (a, b) => (b.watchedAt || 0) - (a.watchedAt || 0),
+    );
+  }, [activityUser]);
+
+  const activityWatchlist = useMemo(() => {
+    if (!activityUser?.saved || typeof activityUser.saved !== "object") return [];
+    return Object.values(activityUser.saved).filter(Boolean);
+  }, [activityUser]);
 
   return (
     <div
@@ -347,13 +359,7 @@ export default function AdminPage({ user, onExitAdmin }) {
             <KinoDriftLogo style={{ borderRadius: 12 }} />
           </div>
           <div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-              }}
-            >
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span
                 style={{
                   fontFamily: "var(--font-display, 'Bebas Neue', sans-serif)",
@@ -380,7 +386,17 @@ export default function AdminPage({ user, onExitAdmin }) {
                 Restricted
               </span>
             </div>
-            <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div
+              style={{
+                fontSize: 12.5,
+                color: "#94a3b8",
+                marginTop: 2,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
               <span>Signed in as {user?.email || user?.uid}</span>
               {user?.uid && (
                 <button
@@ -429,12 +445,12 @@ export default function AdminPage({ user, onExitAdmin }) {
         </div>
       </header>
 
-      <main style={{ maxWidth: 1240, margin: "0 auto", padding: "28px 32px 64px" }}>
+      <main style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 32px 64px" }}>
         {/* Summary Stats */}
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
             gap: 16,
             marginBottom: 24,
           }}
@@ -442,6 +458,7 @@ export default function AdminPage({ user, onExitAdmin }) {
           {[
             { label: "Total Registered Users", value: stats.total },
             { label: "Active (Last 24h)", value: stats.activeToday },
+            { label: "Total Movies & Eps Watched", value: stats.totalWatched },
             { label: "Total Watchlist Saves", value: stats.totalSaved },
           ].map((stat) => (
             <div
@@ -478,10 +495,10 @@ export default function AdminPage({ user, onExitAdmin }) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by email, name, or UID…"
+            placeholder="Search by email, name, UID, or movie watched…"
             className="apikey-input"
             style={{
-              maxWidth: 380,
+              maxWidth: 420,
               marginBottom: 0,
               padding: "10px 14px",
               fontSize: 14,
@@ -489,7 +506,8 @@ export default function AdminPage({ user, onExitAdmin }) {
             }}
           />
           <div style={{ fontSize: 13, color: "#94a3b8" }}>
-            Showing {filteredUsers.length} of {users.length} user{users.length === 1 ? "" : "s"}
+            Showing {filteredUsers.length} of {users.length} user
+            {users.length === 1 ? "" : "s"}
           </div>
         </div>
 
@@ -565,15 +583,22 @@ export default function AdminPage({ user, onExitAdmin }) {
                     <th style={{ padding: "14px 18px" }}>User</th>
                     <th style={{ padding: "14px 18px" }}>UID</th>
                     <th style={{ padding: "14px 18px" }}>Last Login</th>
-                    <th style={{ padding: "14px 18px" }}>Stored Fields</th>
-                    <th style={{ padding: "14px 18px", textAlign: "right" }}>Action</th>
+                    <th style={{ padding: "14px 18px" }}>Recently Watched</th>
+                    <th style={{ padding: "14px 18px", textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredUsers.map((u) => {
-                    const extraEntries = Object.entries(u).filter(
-                      ([k]) => !CORE_FIELDS.has(k),
-                    );
+                    const historyList = Array.isArray(u.history)
+                      ? [...u.history].sort(
+                          (a, b) => (b.watchedAt || 0) - (a.watchedAt || 0),
+                        )
+                      : [];
+                    const savedCount =
+                      u.saved && typeof u.saved === "object"
+                        ? Object.keys(u.saved).length
+                        : 0;
+
                     return (
                       <tr
                         key={u.uid}
@@ -582,7 +607,7 @@ export default function AdminPage({ user, onExitAdmin }) {
                           verticalAlign: "top",
                         }}
                       >
-                        <td style={{ padding: "15px 18px", minWidth: 220 }}>
+                        <td style={{ padding: "15px 18px", minWidth: 210 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
                             {u.photoURL ? (
                               <img
@@ -623,7 +648,7 @@ export default function AdminPage({ user, onExitAdmin }) {
                                   overflow: "hidden",
                                   textOverflow: "ellipsis",
                                   whiteSpace: "nowrap",
-                                  maxWidth: 200,
+                                  maxWidth: 190,
                                 }}
                               >
                                 {u.displayName || "(No display name)"}
@@ -635,7 +660,7 @@ export default function AdminPage({ user, onExitAdmin }) {
                                   overflow: "hidden",
                                   textOverflow: "ellipsis",
                                   whiteSpace: "nowrap",
-                                  maxWidth: 220,
+                                  maxWidth: 210,
                                 }}
                               >
                                 {u.email || "—"}
@@ -674,54 +699,98 @@ export default function AdminPage({ user, onExitAdmin }) {
                           {formatTimestamp(u.lastLogin)}
                         </td>
 
-                        <td style={{ padding: "15px 18px", maxWidth: 340 }}>
-                          {extraEntries.length === 0 ? (
+                        <td style={{ padding: "15px 18px", minWidth: 260, maxWidth: 380 }}>
+                          {historyList.length === 0 ? (
                             <span style={{ color: "#64748b", fontSize: 12.5 }}>
-                              No extra fields
+                              Nothing watched yet
+                              {savedCount > 0 ? ` · ${savedCount} in watchlist` : ""}
                             </span>
                           ) : (
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: 6,
-                              }}
-                            >
-                              {extraEntries.map(([k, v]) => (
-                                <span
-                                  key={k}
-                                  style={{
-                                    fontSize: 11.5,
-                                    padding: "3px 8px",
-                                    borderRadius: 6,
-                                    background: "rgba(255,255,255,0.05)",
-                                    border: "1px solid rgba(255,255,255,0.09)",
-                                    color: "#cbd5e1",
-                                  }}
-                                >
-                                  <strong style={{ color: "#f8fafc" }}>{k}:</strong>{" "}
-                                  {summarizeValue(v)}
-                                </span>
-                              ))}
+                            <div>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: 6,
+                                  marginBottom: 6,
+                                }}
+                              >
+                                {historyList.slice(0, 3).map((item, idx) => (
+                                  <span
+                                    key={`${item.media_type}_${item.id}_${item.season}_${item.episode}_${idx}`}
+                                    style={{
+                                      fontSize: 12,
+                                      padding: "3px 8px",
+                                      borderRadius: 6,
+                                      background: "rgba(255,255,255,0.06)",
+                                      border: "1px solid rgba(255,255,255,0.1)",
+                                      color: "#f1f5f9",
+                                      maxWidth: 220,
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                    title={formatWatchItemLabel(item)}
+                                  >
+                                    {formatWatchItemLabel(item)}
+                                  </span>
+                                ))}
+                              </div>
+                              <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                                {historyList.length} watched total
+                                {savedCount > 0 ? ` · ${savedCount} saved` : ""}
+                              </div>
                             </div>
                           )}
                         </td>
 
-                        <td style={{ padding: "15px 18px", textAlign: "right" }}>
-                          <button
-                            type="button"
-                            onClick={() => openEditor(u)}
-                            className="btn btn-ghost"
+                        <td
+                          style={{
+                            padding: "15px 18px",
+                            textAlign: "right",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          <div
                             style={{
-                              padding: "7px 14px",
-                              fontSize: 13,
-                              fontWeight: 600,
-                              border: "1px solid rgba(255,255,255,0.15)",
-                              color: "#ffffff",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 8,
                             }}
                           >
-                            Edit
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActivityUser(u);
+                                setActivityTab("history");
+                              }}
+                              className="btn btn-ghost"
+                              style={{
+                                padding: "7px 12px",
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                border: "1px solid rgba(56, 189, 248, 0.35)",
+                                color: "#7dd3fc",
+                                background: "rgba(56, 189, 248, 0.08)",
+                              }}
+                            >
+                              Watched ({historyList.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditor(u)}
+                              className="btn btn-ghost"
+                              style={{
+                                padding: "7px 14px",
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                border: "1px solid rgba(255,255,255,0.15)",
+                                color: "#ffffff",
+                              }}
+                            >
+                              Edit
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -732,6 +801,343 @@ export default function AdminPage({ user, onExitAdmin }) {
           </div>
         )}
       </main>
+
+      {/* User Watch Activity Modal */}
+      {activityUser && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setActivityUser(null)}
+          style={{ zIndex: 10000 }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 720,
+              maxHeight: "88vh",
+              margin: "0 16px",
+              background: "#131620",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 16,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              boxShadow: "0 24px 70px rgba(0,0,0,0.75)",
+            }}
+          >
+            {/* Header */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "18px 22px",
+                borderBottom: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              <div>
+                <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "#fff" }}>
+                  Watch Activity — {activityUser.displayName || activityUser.email || activityUser.uid}
+                </h2>
+                <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 3 }}>
+                  {activityUser.email || activityUser.uid}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivityUser(null)}
+                aria-label="Close"
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: "none",
+                  background: "transparent",
+                  color: "#94a3b8",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                padding: "10px 22px 0",
+                borderBottom: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              {[
+                { id: "history", label: `Watched History (${activityHistory.length})` },
+                { id: "watchlist", label: `Saved Watchlist (${activityWatchlist.length})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActivityTab(tab.id)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    borderBottom:
+                      activityTab === tab.id
+                        ? "2px solid var(--red, #e50914)"
+                        : "2px solid transparent",
+                    padding: "8px 4px 10px",
+                    color: activityTab === tab.id ? "#fff" : "#94a3b8",
+                    fontWeight: 600,
+                    fontSize: 13.5,
+                    cursor: "pointer",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: 20, overflowY: "auto", flex: 1 }}>
+              {activityTab === "history" ? (
+                activityHistory.length === 0 ? (
+                  <div
+                    style={{
+                      padding: 40,
+                      textAlign: "center",
+                      color: "#94a3b8",
+                      fontSize: 14,
+                    }}
+                  >
+                    This user hasn't watched any movies or shows yet.
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {activityHistory.map((item, idx) => {
+                      const pk = getProgressKey(item);
+                      const pct =
+                        activityUser.progress && typeof activityUser.progress === "object"
+                          ? activityUser.progress[pk]
+                          : null;
+                      const isDone =
+                        Boolean(activityUser.watched?.[pk]) || (pct != null && pct >= 95);
+                      const posterSrc = item.poster_path
+                        ? imgUrl(item.poster_path, "w185")
+                        : null;
+
+                      return (
+                        <div
+                          key={`${pk}_${idx}`}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 14,
+                            padding: 12,
+                            borderRadius: 12,
+                            background: "rgba(255,255,255,0.03)",
+                            border: "1px solid rgba(255,255,255,0.07)",
+                          }}
+                        >
+                          {posterSrc ? (
+                            <img
+                              src={posterSrc}
+                              alt=""
+                              style={{
+                                width: 46,
+                                height: 68,
+                                borderRadius: 7,
+                                objectFit: "cover",
+                                flexShrink: 0,
+                                background: "#1e2230",
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: 46,
+                                height: 68,
+                                borderRadius: 7,
+                                background: "#1e2230",
+                                color: "#64748b",
+                                fontSize: 11,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                flexShrink: 0,
+                              }}
+                            >
+                              {item.media_type === "tv" ? "TV" : "FILM"}
+                            </div>
+                          )}
+
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 8,
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontWeight: 600,
+                                  fontSize: 15,
+                                  color: "#ffffff",
+                                }}
+                              >
+                                {item.title || item.name || `#${item.id}`}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  padding: "2px 6px",
+                                  borderRadius: 5,
+                                  background:
+                                    item.media_type === "tv"
+                                      ? "rgba(56, 189, 248, 0.14)"
+                                      : "rgba(229, 9, 20, 0.15)",
+                                  color: item.media_type === "tv" ? "#7dd3fc" : "#ff6b73",
+                                }}
+                              >
+                                {item.media_type === "tv" ? "TV Show" : "Movie"}
+                              </span>
+                              {item.media_type === "tv" &&
+                                item.season != null &&
+                                item.episode != null && (
+                                  <span
+                                    style={{
+                                      fontSize: 12,
+                                      color: "#cbd5e1",
+                                      background: "rgba(255,255,255,0.06)",
+                                      padding: "2px 7px",
+                                      borderRadius: 5,
+                                    }}
+                                  >
+                                    S{item.season} · E{item.episode}
+                                    {item.episodeName ? ` — ${item.episodeName}` : ""}
+                                  </span>
+                                )}
+                            </div>
+
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 12,
+                                marginTop: 6,
+                                fontSize: 12,
+                                color: "#94a3b8",
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <span>Watched: {formatTimestamp(item.watchedAt)}</span>
+                              {isDone ? (
+                                <span style={{ color: "#4ade80", fontWeight: 600 }}>
+                                  ✓ Completed
+                                </span>
+                              ) : pct != null ? (
+                                <span style={{ color: "#fbbf24", fontWeight: 600 }}>
+                                  {Math.round(pct)}% watched
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : activityWatchlist.length === 0 ? (
+                <div
+                  style={{
+                    padding: 40,
+                    textAlign: "center",
+                    color: "#94a3b8",
+                    fontSize: 14,
+                  }}
+                >
+                  This user has no saved titles in their watchlist.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: 12,
+                  }}
+                >
+                  {activityWatchlist.map((item, idx) => {
+                    const posterSrc = item.poster_path
+                      ? imgUrl(item.poster_path, "w185")
+                      : null;
+                    return (
+                      <div
+                        key={`${item.media_type}_${item.id}_${idx}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 11,
+                          padding: 10,
+                          borderRadius: 10,
+                          background: "rgba(255,255,255,0.03)",
+                          border: "1px solid rgba(255,255,255,0.07)",
+                        }}
+                      >
+                        {posterSrc ? (
+                          <img
+                            src={posterSrc}
+                            alt=""
+                            style={{
+                              width: 40,
+                              height: 58,
+                              borderRadius: 6,
+                              objectFit: "cover",
+                              flexShrink: 0,
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: 40,
+                              height: 58,
+                              borderRadius: 6,
+                              background: "#1e2230",
+                              flexShrink: 0,
+                            }}
+                          />
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 13.5,
+                              color: "#fff",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {item.title || item.name}
+                          </div>
+                          <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                            {item.media_type === "tv" ? "TV Show" : "Movie"}
+                            {item.year ? ` · ${item.year}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit User Modal */}
       {editingUser && (

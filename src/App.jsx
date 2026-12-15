@@ -87,7 +87,7 @@ export default function App() {
   );
   const userRef = useRef(null);
   const syncedProfileUidRef = useRef(null);
-  const cloudHydratedRef = useRef(false);
+  const [cloudHydrated, setCloudHydrated] = useState(false);
 
   // Navigation history stack for Ctrl+Z back navigation
   const [navStack, setNavStack] = useState([]);
@@ -158,7 +158,7 @@ export default function App() {
 
       if (!firebaseUser) {
         syncedProfileUidRef.current = null;
-        cloudHydratedRef.current = false;
+        setCloudHydrated(false);
         setSaved({});
         setSavedOrder(null);
         setProgress({});
@@ -176,7 +176,7 @@ export default function App() {
         syncedProfileUidRef.current = uid;
         syncUserProfile(firebaseUser);
       }
-      cloudHydratedRef.current = false;
+      setCloudHydrated(false);
 
       // Immediately hydrate per-user local cache so sign-in never hangs
       const localSaved = storage.get(`u_${uid}_saved`) || {};
@@ -243,11 +243,11 @@ export default function App() {
               });
             }
           }
-          cloudHydratedRef.current = true;
+          setCloudHydrated(true);
         })
         .catch(() => {
           if (userRef.current?.uid === uid) {
-            cloudHydratedRef.current = true;
+            setCloudHydrated(true);
           }
         });
     });
@@ -255,7 +255,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!user || !cloudHydratedRef.current) return;
+    if (!user || !cloudHydrated) return;
     const t = setTimeout(() => {
       saveUserCloudData(user.uid, {
         saved,
@@ -264,9 +264,9 @@ export default function App() {
         watched,
         history,
       });
-    }, 1200);
+    }, 800);
     return () => clearTimeout(t);
-  }, [user, saved, savedOrder, progress, watched, history]);
+  }, [user, cloudHydrated, saved, savedOrder, progress, watched, history]);
 
   // ── Scheduled backup: run on startup if due ─────────────────────────────────
   useEffect(() => {
@@ -987,10 +987,10 @@ export default function App() {
       } else {
         next[id] = {
           id: item.id,
-          title: item.title || item.name,
-          poster_path: item.poster_path,
+          title: item.title || item.name || "Untitled",
+          poster_path: item.poster_path ?? null,
           media_type: mt,
-          vote_average: item.vote_average,
+          vote_average: item.vote_average ?? null,
           year: (item.release_date || item.first_air_date || "").slice(0, 4),
         };
         showToast(i18n.t("app.toast.addedToWatchlist"));
@@ -1023,8 +1023,8 @@ export default function App() {
     if (historyEnabled === 0 || historyEnabled === false) return;
     const entry = {
       id: item.id,
-      title: item.title || item.name,
-      poster_path: item.poster_path,
+      title: item.title || item.name || "Untitled",
+      poster_path: item.poster_path ?? null,
       media_type: getMediaType(item),
       watchedAt: Date.now(),
       // Store as numbers so the progress key always matches exactly
@@ -1045,6 +1045,7 @@ export default function App() {
       });
       const next = [entry, ...filtered].slice(0, 100);
       storage.set(`u_${uid}_history`, next);
+      saveUserCloudData(uid, { history: next });
       return next;
     });
   }, [getMediaType]);
