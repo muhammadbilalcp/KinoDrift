@@ -3,9 +3,8 @@ import { KinoDriftLogo, CloseIcon } from "../components/Icons";
 import {
   fetchAllUsers,
   updateUserDocument,
-  ensureUsersExist,
-  addUserByUid,
-  KNOWN_USER_UIDS,
+  deleteUserDocument,
+  cleanupRemovedSeedUsers,
 } from "../utils/firebase";
 import { imgUrl } from "../utils/api";
 
@@ -99,14 +98,8 @@ export default function AdminPage({ user, onExitAdmin }) {
 
   const [toast, setToast] = useState(null);
   const [copiedUid, setCopiedUid] = useState(null);
-
-  // Add User by UID modal state
-  const [showAddUid, setShowAddUid] = useState(false);
-  const [addUidInput, setAddUidInput] = useState("");
-  const [addEmailInput, setAddEmailInput] = useState("");
-  const [addNameInput, setAddNameInput] = useState("");
-  const [addUidError, setAddUidError] = useState(null);
-  const [addingUid, setAddingUid] = useState(false);
+  const [confirmDeleteUid, setConfirmDeleteUid] = useState(null);
+  const [deletingUid, setDeletingUid] = useState(null);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -136,7 +129,7 @@ export default function AdminPage({ user, onExitAdmin }) {
     setLoading(true);
     setError(null);
     try {
-      await ensureUsersExist(KNOWN_USER_UIDS);
+      await cleanupRemovedSeedUsers();
       const list = await fetchAllUsers();
       list.sort((a, b) => toMillis(b.lastLogin) - toMillis(a.lastLogin));
       setUsers(list);
@@ -151,30 +144,17 @@ export default function AdminPage({ user, onExitAdmin }) {
     }
   }, [user?.uid]);
 
-  const handleAddUserByUid = async (e) => {
-    e.preventDefault();
-    setAddUidError(null);
-    const uid = addUidInput.trim();
-    if (!uid) {
-      setAddUidError("Please enter a Firebase User UID.");
-      return;
-    }
-    setAddingUid(true);
+  const handleDeleteUser = async (uid) => {
+    setDeletingUid(uid);
     try {
-      await addUserByUid(uid, {
-        email: addEmailInput,
-        displayName: addNameInput,
-      });
-      setShowAddUid(false);
-      setAddUidInput("");
-      setAddEmailInput("");
-      setAddNameInput("");
-      showToast(`Added user ${uid}`);
-      await loadUsers();
+      await deleteUserDocument(uid);
+      setUsers((prev) => prev.filter((u) => u.uid !== uid));
+      setConfirmDeleteUid(null);
+      showToast(`Deleted user document ${uid}`);
     } catch (err) {
-      setAddUidError(err?.message || "Failed to add user.");
+      setError(err?.message || "Failed to delete user document.");
     } finally {
-      setAddingUid(false);
+      setDeletingUid(null);
     }
   };
 
@@ -463,21 +443,6 @@ export default function AdminPage({ user, onExitAdmin }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button
-            type="button"
-            onClick={() => {
-              setAddUidError(null);
-              setShowAddUid(true);
-            }}
-            className="btn btn-ghost"
-            style={{
-              padding: "9px 14px",
-              border: "1px solid rgba(255,255,255,0.14)",
-              fontSize: 13,
-            }}
-          >
-            + Add UID
-          </button>
           <button
             type="button"
             onClick={loadUsers}
@@ -847,6 +812,40 @@ export default function AdminPage({ user, onExitAdmin }) {
                             >
                               Edit
                             </button>
+                            {u.uid !== user?.uid &&
+                              (confirmDeleteUid === u.uid ? (
+                                <button
+                                  type="button"
+                                  disabled={deletingUid === u.uid}
+                                  onClick={() => handleDeleteUser(u.uid)}
+                                  className="btn btn-ghost"
+                                  style={{
+                                    padding: "7px 12px",
+                                    fontSize: 12.5,
+                                    fontWeight: 600,
+                                    border: "1px solid rgba(239, 68, 68, 0.55)",
+                                    color: "#fca5a5",
+                                    background: "rgba(239, 68, 68, 0.2)",
+                                  }}
+                                >
+                                  {deletingUid === u.uid ? "Deleting…" : "Confirm"}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUid(u.uid)}
+                                  className="btn btn-ghost"
+                                  style={{
+                                    padding: "7px 12px",
+                                    fontSize: 12.5,
+                                    fontWeight: 600,
+                                    border: "1px solid rgba(239, 68, 68, 0.3)",
+                                    color: "#f87171",
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                              ))}
                           </div>
                         </td>
                       </tr>
@@ -1572,112 +1571,6 @@ export default function AdminPage({ user, onExitAdmin }) {
                 {saving ? "Saving…" : "Save Changes"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add User by UID Modal */}
-      {showAddUid && (
-        <div
-          className="modal-overlay"
-          onClick={(e) => e.target === e.currentTarget && !addingUid && setShowAddUid(false)}
-          style={{ zIndex: 10000 }}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 440,
-              margin: "0 16px",
-              background: "#131620",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: 16,
-              padding: 22,
-              boxShadow: "0 24px 70px rgba(0,0,0,0.75)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 16,
-              }}
-            >
-              <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0, color: "#fff" }}>
-                Add User by UID
-              </h2>
-              <button
-                type="button"
-                onClick={() => !addingUid && setShowAddUid(false)}
-                aria-label="Close"
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 8,
-                  border: "none",
-                  background: "transparent",
-                  color: "#94a3b8",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <CloseIcon />
-              </button>
-            </div>
-            <form
-              onSubmit={handleAddUserByUid}
-              style={{ display: "flex", flexDirection: "column", gap: 11 }}
-            >
-              <input
-                type="text"
-                placeholder="Firebase User UID (required)"
-                value={addUidInput}
-                onChange={(e) => setAddUidInput(e.target.value)}
-                required
-                className="apikey-input"
-                style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
-              />
-              <input
-                type="email"
-                placeholder="Email (optional)"
-                value={addEmailInput}
-                onChange={(e) => setAddEmailInput(e.target.value)}
-                className="apikey-input"
-                style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
-              />
-              <input
-                type="text"
-                placeholder="Display Name (optional)"
-                value={addNameInput}
-                onChange={(e) => setAddNameInput(e.target.value)}
-                className="apikey-input"
-                style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
-              />
-              {addUidError && (
-                <div style={{ fontSize: 12.5, color: "#fca5a5" }}>{addUidError}</div>
-              )}
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
-                <button
-                  type="button"
-                  onClick={() => setShowAddUid(false)}
-                  disabled={addingUid}
-                  className="btn btn-ghost"
-                  style={{ padding: "8px 14px", fontSize: 13 }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={addingUid}
-                  className="btn btn-primary"
-                  style={{ padding: "8px 16px", fontSize: 13, fontWeight: 600 }}
-                >
-                  {addingUid ? "Adding…" : "Add User"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

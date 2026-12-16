@@ -18,6 +18,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   collection,
   getDocs,
   serverTimestamp,
@@ -219,55 +220,27 @@ export async function saveUserCloudData(uid, data) {
   }
 }
 
-// Pre-registered user UIDs to backfill into Firestore `users` if missing
-export const KNOWN_USER_UIDS = [
+// One-time cleanup of the 4 previously seeded placeholder docs (runs once per browser)
+const REMOVED_SEED_UIDS = [
   "LHqZX8UpQRNhPoXIIjXwwxyW8uh2",
   "NMNOGc2vowMPnaN0EivpXqUlPdC3",
   "xrVWBXOq0xNFnMDzBNsdQ6DM2S63",
   "9wA9YHYo7QTQPipnv0iybjcZe0w1",
 ];
 
-// Create minimal Firestore documents for any known UIDs that don't exist yet
-export async function ensureUsersExist(uids = KNOWN_USER_UIDS) {
+export async function cleanupRemovedSeedUsers() {
+  if (typeof window !== "undefined" && localStorage.getItem("kd_removed_seed_4_v1")) {
+    return;
+  }
   await Promise.all(
-    uids.map(async (rawUid) => {
-      const uid = String(rawUid || "").trim();
-      if (!uid) return;
-      const ref = doc(db, "users", uid);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(
-          ref,
-          {
-            uid,
-            email: "",
-            displayName: "",
-            photoURL: "",
-            lastLogin: null,
-          },
-          { merge: true },
-        );
-      }
-    }),
+    REMOVED_SEED_UIDS.map((uid) => deleteDoc(doc(db, "users", uid)).catch(() => {})),
   );
+  if (typeof window !== "undefined") {
+    localStorage.setItem("kd_removed_seed_4_v1", "1");
+  }
 }
 
-export async function addUserByUid(uid, { email = "", displayName = "" } = {}) {
-  const cleanUid = String(uid || "").trim();
-  if (!cleanUid) throw new Error("Please enter a valid UID.");
-  await setDoc(
-    doc(db, "users", cleanUid),
-    {
-      uid: cleanUid,
-      email: email.trim(),
-      displayName: displayName.trim(),
-      updatedAt: Date.now(),
-    },
-    { merge: true },
-  );
-}
-
-// Admin helpers: list and update documents in `users` collection
+// Admin helpers: list, update, and delete documents in `users` collection
 export async function fetchAllUsers() {
   const snapshot = await getDocs(collection(db, "users"));
   return snapshot.docs.map((d) => ({
@@ -285,4 +258,9 @@ export async function updateUserDocument(uid, data, { replace = false } = {}) {
   };
   await setDoc(doc(db, "users", uid), payload, replace ? {} : { merge: true });
   return payload;
+}
+
+export async function deleteUserDocument(uid) {
+  if (!uid) throw new Error("Missing user UID");
+  await deleteDoc(doc(db, "users", uid));
 }
