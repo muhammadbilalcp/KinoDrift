@@ -1,6 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { KinoDriftLogo, CloseIcon } from "../components/Icons";
-import { fetchAllUsers, updateUserDocument } from "../utils/firebase";
+import {
+  fetchAllUsers,
+  updateUserDocument,
+  ensureUsersExist,
+  addUserByUid,
+  KNOWN_USER_UIDS,
+} from "../utils/firebase";
 import { imgUrl } from "../utils/api";
 
 const CORE_FIELDS = new Set(["uid", "email", "displayName", "photoURL", "lastLogin"]);
@@ -94,6 +100,14 @@ export default function AdminPage({ user, onExitAdmin }) {
   const [toast, setToast] = useState(null);
   const [copiedUid, setCopiedUid] = useState(null);
 
+  // Add User by UID modal state
+  const [showAddUid, setShowAddUid] = useState(false);
+  const [addUidInput, setAddUidInput] = useState("");
+  const [addEmailInput, setAddEmailInput] = useState("");
+  const [addNameInput, setAddNameInput] = useState("");
+  const [addUidError, setAddUidError] = useState(null);
+  const [addingUid, setAddingUid] = useState(false);
+
   const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2600);
@@ -122,19 +136,47 @@ export default function AdminPage({ user, onExitAdmin }) {
     setLoading(true);
     setError(null);
     try {
+      await ensureUsersExist(KNOWN_USER_UIDS);
       const list = await fetchAllUsers();
       list.sort((a, b) => toMillis(b.lastLogin) - toMillis(a.lastLogin));
       setUsers(list);
     } catch (err) {
       setError(
         err?.code === "permission-denied"
-          ? `Permission denied reading Firestore \`users\` collection. Paste these rules in Firebase Console → Firestore Database → Rules (using your UID "${user?.uid || ""}"):\n\nrules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{userId} {\n      allow read, write: if request.auth != null && (request.auth.uid == userId || request.auth.uid == "${user?.uid || ""}");\n    }\n  }\n}`
+          ? `Permission denied reading/writing Firestore \`users\` collection. Paste these rules in Firebase Console → Firestore Database → Rules:\n\nrules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{userId} {\n      allow read, write: if request.auth != null && (request.auth.uid == userId || request.auth.uid == "${user?.uid || ""}" || request.auth.token.email == "mongolance080@gmail.com");\n    }\n  }\n}`
           : err?.message || "Failed to load users from Firestore.",
       );
     } finally {
       setLoading(false);
     }
   }, [user?.uid]);
+
+  const handleAddUserByUid = async (e) => {
+    e.preventDefault();
+    setAddUidError(null);
+    const uid = addUidInput.trim();
+    if (!uid) {
+      setAddUidError("Please enter a Firebase User UID.");
+      return;
+    }
+    setAddingUid(true);
+    try {
+      await addUserByUid(uid, {
+        email: addEmailInput,
+        displayName: addNameInput,
+      });
+      setShowAddUid(false);
+      setAddUidInput("");
+      setAddEmailInput("");
+      setAddNameInput("");
+      showToast(`Added user ${uid}`);
+      await loadUsers();
+    } catch (err) {
+      setAddUidError(err?.message || "Failed to add user.");
+    } finally {
+      setAddingUid(false);
+    }
+  };
 
   useEffect(() => {
     loadUsers();
@@ -421,6 +463,21 @@ export default function AdminPage({ user, onExitAdmin }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            type="button"
+            onClick={() => {
+              setAddUidError(null);
+              setShowAddUid(true);
+            }}
+            className="btn btn-ghost"
+            style={{
+              padding: "9px 14px",
+              border: "1px solid rgba(255,255,255,0.14)",
+              fontSize: 13,
+            }}
+          >
+            + Add UID
+          </button>
           <button
             type="button"
             onClick={loadUsers}
@@ -1515,6 +1572,112 @@ export default function AdminPage({ user, onExitAdmin }) {
                 {saving ? "Saving…" : "Save Changes"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add User by UID Modal */}
+      {showAddUid && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && !addingUid && setShowAddUid(false)}
+          style={{ zIndex: 10000 }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 440,
+              margin: "0 16px",
+              background: "#131620",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 16,
+              padding: 22,
+              boxShadow: "0 24px 70px rgba(0,0,0,0.75)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 16,
+              }}
+            >
+              <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0, color: "#fff" }}>
+                Add User by UID
+              </h2>
+              <button
+                type="button"
+                onClick={() => !addingUid && setShowAddUid(false)}
+                aria-label="Close"
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 8,
+                  border: "none",
+                  background: "transparent",
+                  color: "#94a3b8",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <form
+              onSubmit={handleAddUserByUid}
+              style={{ display: "flex", flexDirection: "column", gap: 11 }}
+            >
+              <input
+                type="text"
+                placeholder="Firebase User UID (required)"
+                value={addUidInput}
+                onChange={(e) => setAddUidInput(e.target.value)}
+                required
+                className="apikey-input"
+                style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
+              />
+              <input
+                type="email"
+                placeholder="Email (optional)"
+                value={addEmailInput}
+                onChange={(e) => setAddEmailInput(e.target.value)}
+                className="apikey-input"
+                style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
+              />
+              <input
+                type="text"
+                placeholder="Display Name (optional)"
+                value={addNameInput}
+                onChange={(e) => setAddNameInput(e.target.value)}
+                className="apikey-input"
+                style={{ marginBottom: 0, padding: "10px 12px", fontSize: 13.5 }}
+              />
+              {addUidError && (
+                <div style={{ fontSize: 12.5, color: "#fca5a5" }}>{addUidError}</div>
+              )}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAddUid(false)}
+                  disabled={addingUid}
+                  className="btn btn-ghost"
+                  style={{ padding: "8px 14px", fontSize: 13 }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingUid}
+                  className="btn btn-primary"
+                  style={{ padding: "8px 16px", fontSize: 13, fontWeight: 600 }}
+                >
+                  {addingUid ? "Adding…" : "Add User"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
