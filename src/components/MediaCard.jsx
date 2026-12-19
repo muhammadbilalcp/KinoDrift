@@ -9,6 +9,7 @@ import {
   RatingShieldIcon,
   RatingLockIcon,
 } from "./Icons";
+import { getCopyrightNotice } from "../utils/copyrightBlock";
 
 const MediaCard = memo(function MediaCard({
   item,
@@ -31,6 +32,7 @@ const MediaCard = memo(function MediaCard({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const isUnreleased = rawDate ? new Date(rawDate) > today : false;
+  const copyrightNotice = getCopyrightNotice(item);
 
   // Build watched key for TV cards from Continue Watching we get season/episode
   const watchedKey = isTV
@@ -116,7 +118,11 @@ const MediaCard = memo(function MediaCard({
           )}
 
           <div className="card-overlay">
-            {isUnreleased ? (
+            {copyrightNotice ? (
+              <div className="card-unreleased-overlay" title={copyrightNotice}>
+                <span className="card-unreleased-label">Copyright</span>
+              </div>
+            ) : isUnreleased ? (
               <div className="card-unreleased-overlay">
                 <span className="card-unreleased-label">{t("mediaCard.unreleased")}</span>
               </div>

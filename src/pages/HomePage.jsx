@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import MediaCard from "../components/MediaCard";
 import TrendingCarousel from "../components/TrendingCarousel";
-import { PlayIcon, StarIcon } from "../components/Icons";
+import { PlayIcon, StarIcon, RatingLockIcon } from "../components/Icons";
+import { getCopyrightNotice } from "../utils/copyrightBlock";
 import { imgUrl, tmdbFetch } from "../utils/api";
 import { useRatings, getRatingForItem } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
@@ -267,12 +268,35 @@ export default function HomePage({
             </div>
             <div className="hero-overview">{hero.overview}</div>
             <div className="hero-actions">
-              <button
-                className="btn btn-primary"
-                onClick={() => onSelect(hero)}
-              >
-                <PlayIcon /> {t("home.watchNow")}
-              </button>
+              {getCopyrightNotice(hero) ? (
+                <div
+                  role="alert"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 9,
+                    padding: "10px 16px",
+                    borderRadius: "var(--radius, 8px)",
+                    background: "rgba(229, 9, 20, 0.22)",
+                    border: "1px solid rgba(229, 9, 20, 0.5)",
+                    color: "#ffb4b8",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    maxWidth: 460,
+                    backdropFilter: "blur(8px)",
+                  }}
+                >
+                  <RatingLockIcon size={15} />
+                  <span>{getCopyrightNotice(hero)}</span>
+                </div>
+              ) : (
+                <button
+                  className="btn btn-primary"
+                  onClick={() => onSelect(hero)}
+                >
+                  <PlayIcon /> {t("home.watchNow")}
+                </button>
+              )}
               <button
                 className="btn btn-secondary"
                 onClick={() => onSelect(hero)}
