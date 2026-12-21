@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!ads\\.txt$).*)",
       "destination": "/index.html"
     }
   ],
@@ -14,7 +14,7 @@
       "headers": [
         {
           "key": "Referrer-Policy",
-          "value": "no-referrer"
+          "value": "strict-origin-when-cross-origin"
         }
       ]
     }
