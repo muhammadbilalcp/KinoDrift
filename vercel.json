@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!ads\\.txt$|\\.well-known/).*)",
+      "source": "/((?!ads\\.txt$|\\.well-known/|api/|auth/).*)",
       "destination": "/index.html"
     }
   ],

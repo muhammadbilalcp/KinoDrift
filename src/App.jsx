@@ -46,6 +46,7 @@ import {
   loadUserCloudData,
   saveUserCloudData,
 } from "./utils/firebase";
+import { fetchDiscordSession } from "./utils/discordAuth";
 
 // Lazy-loaded pages: each chunk is only downloaded when the user first visits
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -86,6 +87,10 @@ export default function App() {
       /^\/admin\/?$/.test(window.location.pathname),
   );
   const userRef = useRef(null);
+  const firebaseUserRef = useRef(null);
+  const discordUserRef = useRef(null);
+  const firebaseInitDoneRef = useRef(false);
+  const discordInitDoneRef = useRef(false);
   const syncedProfileUidRef = useRef(null);
   const [cloudHydrated, setCloudHydrated] = useState(false);
 
@@ -143,7 +148,116 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // ── Firebase Auth & per-user Firestore cloud sync ───────────────────────────
+  // ── Firebase & Discord OAuth dual session hydration ─────────────────────────
+  const hydrateUserAccount = useCallback((activeUser) => {
+    userRef.current = activeUser;
+    setUser(activeUser);
+    setAuthError(null);
+
+    if (!activeUser) {
+      syncedProfileUidRef.current = null;
+      setCloudHydrated(false);
+      setSaved({});
+      setSavedOrder(null);
+      setProgress({});
+      setWatched({});
+      setHistory([]);
+      setSelected(null);
+      setPage("home");
+      setShowAuth(false);
+      return;
+    }
+
+    const uid = activeUser.uid;
+    const isDiscord = activeUser.provider === "discord";
+
+    setCloudHydrated(false);
+
+    // Immediately hydrate per-user local cache so sign-in never hangs
+    const localSaved = storage.get(`u_${uid}_saved`) || {};
+    const localOrder = storage.get(`u_${uid}_savedOrder`) || null;
+    const localProgress = storage.get(`u_${uid}_progress`) || {};
+    const localWatched = storage.get(`u_${uid}_watched`) || {};
+    const localHistory = storage.get(`u_${uid}_history`) || [];
+
+    setSaved(localSaved);
+    setSavedOrder(localOrder);
+    setProgress(localProgress);
+    setWatched(localWatched);
+    setHistory(localHistory);
+
+    // Discord sessions are authenticated by our Express server, not Firebase Auth,
+    // so skip Firestore cloud sync (which requires request.auth != null).
+    if (isDiscord) {
+      syncedProfileUidRef.current = null;
+      return;
+    }
+
+    if (syncedProfileUidRef.current !== uid) {
+      syncedProfileUidRef.current = uid;
+      syncUserProfile(activeUser);
+    }
+
+    // Asynchronously merge cloud data from Firestore
+    loadUserCloudData(uid)
+      .then((cloud) => {
+        if (userRef.current?.uid !== uid) return;
+        if (cloud) {
+          if (cloud.saved && typeof cloud.saved === "object") {
+            setSaved((prev) => {
+              const merged = { ...prev, ...cloud.saved };
+              storage.set(`u_${uid}_saved`, merged);
+              return merged;
+            });
+          }
+          if (Array.isArray(cloud.savedOrder)) {
+            setSavedOrder(cloud.savedOrder);
+            storage.set(`u_${uid}_savedOrder`, cloud.savedOrder);
+          }
+          if (cloud.progress && typeof cloud.progress === "object") {
+            setProgress((prev) => {
+              const merged = { ...prev, ...cloud.progress };
+              storage.set(`u_${uid}_progress`, merged);
+              return merged;
+            });
+          }
+          if (cloud.watched && typeof cloud.watched === "object") {
+            setWatched((prev) => {
+              const merged = { ...prev, ...cloud.watched };
+              storage.set(`u_${uid}_watched`, merged);
+              return merged;
+            });
+          }
+          if (Array.isArray(cloud.history) && cloud.history.length > 0) {
+            setHistory((prev) => {
+              const merged = [...cloud.history];
+              for (const item of prev) {
+                const dup = merged.some(
+                  (h) =>
+                    h.id === item.id &&
+                    h.media_type === item.media_type &&
+                    h.season === item.season &&
+                    h.episode === item.episode,
+                );
+                if (!dup) merged.push(item);
+              }
+              const next = merged
+                .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
+                .slice(0, 100);
+              storage.set(`u_${uid}_history`, next);
+              return next;
+            });
+          }
+        }
+        setCloudHydrated(true);
+      })
+      .catch(() => {
+        if (userRef.current?.uid === uid) {
+          setCloudHydrated(true);
+        }
+      });
+  }, []);
+
   useEffect(() => {
     checkRedirectSignIn().catch((err) => {
       if (err) setAuthError(formatAuthError(err));
@@ -151,111 +265,46 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsub = onAuthChange((firebaseUser) => {
-      userRef.current = firebaseUser;
-      setUser(firebaseUser);
-      setAuthError(null);
+    let mounted = true;
+    fetchDiscordSession().then((discordUser) => {
+      if (!mounted) return;
+      discordUserRef.current = discordUser;
+      discordInitDoneRef.current = true;
 
-      if (!firebaseUser) {
-        syncedProfileUidRef.current = null;
-        setCloudHydrated(false);
-        setSaved({});
-        setSavedOrder(null);
-        setProgress({});
-        setWatched({});
-        setHistory([]);
-        setSelected(null);
-        setPage("home");
-        setShowAuth(false);
+      if (!firebaseUserRef.current && discordUser) {
+        hydrateUserAccount(discordUser);
         setAuthReady(true);
-        return;
+      } else if (firebaseInitDoneRef.current) {
+        setAuthReady(true);
       }
-
-      const uid = firebaseUser.uid;
-      if (syncedProfileUidRef.current !== uid) {
-        syncedProfileUidRef.current = uid;
-        syncUserProfile(firebaseUser);
-      }
-      setCloudHydrated(false);
-
-      // Immediately hydrate per-user local cache so sign-in never hangs
-      const localSaved = storage.get(`u_${uid}_saved`) || {};
-      const localOrder = storage.get(`u_${uid}_savedOrder`) || null;
-      const localProgress = storage.get(`u_${uid}_progress`) || {};
-      const localWatched = storage.get(`u_${uid}_watched`) || {};
-      const localHistory = storage.get(`u_${uid}_history`) || [];
-
-      setSaved(localSaved);
-      setSavedOrder(localOrder);
-      setProgress(localProgress);
-      setWatched(localWatched);
-      setHistory(localHistory);
-      setAuthReady(true);
-
-      // Asynchronously merge cloud data from Firestore
-      loadUserCloudData(uid)
-        .then((cloud) => {
-          if (userRef.current?.uid !== uid) return;
-          if (cloud) {
-            if (cloud.saved && typeof cloud.saved === "object") {
-              setSaved((prev) => {
-                const merged = { ...prev, ...cloud.saved };
-                storage.set(`u_${uid}_saved`, merged);
-                return merged;
-              });
-            }
-            if (Array.isArray(cloud.savedOrder)) {
-              setSavedOrder(cloud.savedOrder);
-              storage.set(`u_${uid}_savedOrder`, cloud.savedOrder);
-            }
-            if (cloud.progress && typeof cloud.progress === "object") {
-              setProgress((prev) => {
-                const merged = { ...prev, ...cloud.progress };
-                storage.set(`u_${uid}_progress`, merged);
-                return merged;
-              });
-            }
-            if (cloud.watched && typeof cloud.watched === "object") {
-              setWatched((prev) => {
-                const merged = { ...prev, ...cloud.watched };
-                storage.set(`u_${uid}_watched`, merged);
-                return merged;
-              });
-            }
-            if (Array.isArray(cloud.history) && cloud.history.length > 0) {
-              setHistory((prev) => {
-                const merged = [...cloud.history];
-                for (const item of prev) {
-                  const dup = merged.some(
-                    (h) =>
-                      h.id === item.id &&
-                      h.media_type === item.media_type &&
-                      h.season === item.season &&
-                      h.episode === item.episode,
-                  );
-                  if (!dup) merged.push(item);
-                }
-                const next = merged
-                  .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
-                  .slice(0, 100);
-                storage.set(`u_${uid}_history`, next);
-                return next;
-              });
-            }
-          }
-          setCloudHydrated(true);
-        })
-        .catch(() => {
-          if (userRef.current?.uid === uid) {
-            setCloudHydrated(true);
-          }
-        });
     });
-    return () => unsub();
-  }, []);
+
+    const unsub = onAuthChange((firebaseUser) => {
+      firebaseUserRef.current = firebaseUser;
+      firebaseInitDoneRef.current = true;
+
+      if (firebaseUser) {
+        hydrateUserAccount(firebaseUser);
+        setAuthReady(true);
+      } else if (discordUserRef.current) {
+        hydrateUserAccount(discordUserRef.current);
+        setAuthReady(true);
+      } else {
+        hydrateUserAccount(null);
+        if (discordInitDoneRef.current) {
+          setAuthReady(true);
+        }
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, [hydrateUserAccount]);
 
   useEffect(() => {
-    if (!user || !cloudHydrated) return;
+    if (!user || user.provider === "discord" || !cloudHydrated) return;
     const t = setTimeout(() => {
       saveUserCloudData(user.uid, {
         saved,
@@ -1045,7 +1094,9 @@ export default function App() {
       });
       const next = [entry, ...filtered].slice(0, 100);
       storage.set(`u_${uid}_history`, next);
-      saveUserCloudData(uid, { history: next });
+      if (userRef.current?.provider !== "discord") {
+        saveUserCloudData(uid, { history: next });
+      }
       return next;
     });
   }, [getMediaType]);
@@ -1259,11 +1310,19 @@ export default function App() {
         user={null}
         initialError={authError}
         onAuthSuccess={(u) => {
-          userRef.current = u;
-          setUser(u);
+          if (u?.provider === "discord") {
+            discordUserRef.current = u;
+          } else {
+            firebaseUserRef.current = u;
+          }
+          hydrateUserAccount(u);
           showToast(
             `Welcome to KinoDrift${u?.displayName ? `, ${u.displayName}` : ""}!`,
           );
+        }}
+        onSignOut={() => {
+          discordUserRef.current = null;
+          hydrateUserAccount(firebaseUserRef.current);
         }}
       />
     );
@@ -1880,11 +1939,19 @@ export default function App() {
             user={user}
             onClose={() => setShowAuth(false)}
             onAuthSuccess={(u) => {
-              userRef.current = u;
-              setUser(u);
+              if (u?.provider === "discord") {
+                discordUserRef.current = u;
+              } else {
+                firebaseUserRef.current = u;
+              }
+              hydrateUserAccount(u);
               showToast(
                 `Welcome to KinoDrift${u?.displayName ? `, ${u.displayName}` : ""}!`,
               );
+            }}
+            onSignOut={() => {
+              discordUserRef.current = null;
+              hydrateUserAccount(firebaseUserRef.current);
             }}
           />
         )}

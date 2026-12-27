@@ -39,7 +39,7 @@ export const ADMIN_UID = "PASTE_YOUR_UID_HERE";
 export const ADMIN_EMAIL = "mongolance080@gmail.com";
 
 export function isAdminUser(user) {
-  if (!user) return false;
+  if (!user || user.provider === "discord") return false;
   if (ADMIN_UID && ADMIN_UID !== "PASTE_YOUR_UID_HERE" && user.uid === ADMIN_UID) {
     return true;
   }
