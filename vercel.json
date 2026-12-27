@@ -4,6 +4,30 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/",
+      "has": [
+        { "type": "query", "key": "code" },
+        { "type": "query", "key": "state" }
+      ],
+      "destination": "/api/auth/callback"
+    },
+    {
+      "source": "/",
+      "has": [
+        { "type": "query", "key": "error" },
+        { "type": "query", "key": "state" }
+      ],
+      "destination": "/api/auth/callback"
+    },
+    {
+      "source": "/auth/callback",
+      "destination": "/api/auth/callback"
+    },
+    {
+      "source": "/auth/callback/",
+      "destination": "/api/auth/callback"
+    },
+    {
       "source": "/((?!ads\\.txt$|\\.well-known/|api/|auth/).*)",
       "destination": "/index.html"
     }
