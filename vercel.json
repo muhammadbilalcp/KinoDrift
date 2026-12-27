@@ -4,11 +4,20 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!ads\\.txt$).*)",
+      "source": "/((?!ads\\.txt$|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/.well-known/discord",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [
