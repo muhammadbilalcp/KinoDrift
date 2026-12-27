@@ -9,7 +9,7 @@ import {
   formatAuthError,
 } from "../utils/firebase";
 import {
-  fetchDiscordAuthUrl,
+  createDiscordAuthorizeUrl,
   fetchDiscordSession,
   isTrustedOAuthOrigin,
   logoutDiscordSession,
@@ -137,13 +137,13 @@ export default function AuthModal({
     }
   };
 
-  const handleDiscord = async () => {
+  const handleDiscord = () => {
     setError(null);
     setNotice(null);
     setLoading(true);
     stopPolling();
     try {
-      const url = await fetchDiscordAuthUrl();
+      const url = createDiscordAuthorizeUrl();
       const popup = window.open(url, "oauth_popup", "width=600,height=700");
       if (!popup) {
         setLoading(false);
@@ -158,7 +158,7 @@ export default function AuthModal({
           stopPolling();
           popupRef.current = null;
           setLoading(false);
-          // Re-check session in case COOP severed window.opener
+          // Re-check local session after popup closes (works even if COOP severed window.opener)
           const discordUser = await fetchDiscordSession();
           if (discordUser) {
             onAuthSuccess?.(discordUser);
