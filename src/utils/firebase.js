@@ -214,6 +214,26 @@ function stripUndefined(value) {
   return out;
 }
 
+export async function saveUserDiscordId(uid, discordId, meta = {}) {
+  if (!uid || !discordId) return;
+  try {
+    await setDoc(
+      doc(db, "users", uid),
+      stripUndefined({
+        uid,
+        discordId: String(discordId),
+        discordUsername: meta.displayName || meta.discordUsername || "",
+        discordAvatar: meta.photoURL || meta.discordAvatar || "",
+        discordLinkedAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+      { merge: true },
+    );
+  } catch {
+    // Silently ignore if Firestore rules/network temporarily disallow write
+  }
+}
+
 export async function saveUserCloudData(uid, data) {
   if (!uid) return;
   try {

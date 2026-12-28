@@ -80,6 +80,8 @@ import HiAnimeLoader from "../components/HiAnimeLoader";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
 import { getCopyrightNotice } from "../utils/copyrightBlock";
+import DiscordGate from "../components/DiscordGate";
+import { useDiscordMembership } from "../utils/useDiscordMembership";
 
 export default function MoviePage({
   item,
@@ -99,8 +101,11 @@ export default function MoviePage({
   downloads,
   onGoToDownloads,
   onSelect,
+  userDiscordId,
+  onDiscordLinked,
 }) {
   const { t } = useTranslation();
+  const discordGate = useDiscordMembership(userDiscordId);
   const [details, setDetails] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [showDownload, setShowDownload] = useState(false);
@@ -742,11 +747,12 @@ export default function MoviePage({
 
   const handlePlay = useCallback(() => {
     if (copyrightNotice) return;
+    discordGate.verify();
     setM3u8Url(null);
     setInterceptedSubs([]);
     setPlaying(true);
     onHistory({ ...d, media_type: "movie" });
-  }, [d, onHistory, copyrightNotice]);
+  }, [d, onHistory, copyrightNotice, discordGate.verify]);
 
   // Intercept fullscreen requests from embedded players (vidsrc / 2embed use
   // the native Fullscreen API which would otherwise fullscreen the entire app).
@@ -1024,7 +1030,27 @@ export default function MoviePage({
         </div>
       </div>
 
-      {playing && !restricted && !isUnreleased && !copyrightNotice && (
+      {playing &&
+        !restricted &&
+        !isUnreleased &&
+        !copyrightNotice &&
+        !discordGate.isMember && (
+          <div className="section">
+            <DiscordGate
+              discordId={userDiscordId}
+              checking={discordGate.checking}
+              error={discordGate.error}
+              onDiscordLinked={onDiscordLinked}
+              onVerify={discordGate.verify}
+            />
+          </div>
+        )}
+
+      {playing &&
+        !restricted &&
+        !isUnreleased &&
+        !copyrightNotice &&
+        discordGate.isMember && (
         <div className="section">
           <div
             className={`player-wrap${playerFullscreen ? " player-wrap--fullscreen" : ""}`}

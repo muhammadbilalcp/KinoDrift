@@ -4,14 +4,13 @@ import {
   signInWithGoogle,
   signUpWithEmail,
   signInWithEmail,
-  signInWithFirebaseCustomToken,
   resetPassword,
   logOut,
   formatAuthError,
 } from "../utils/firebase";
 import {
-  fetchDiscordAuthUrl,
-  fetchDiscordFirebaseToken,
+  createDiscordAuthorizeUrl,
+  fetchDiscordSession,
   isTrustedOAuthOrigin,
   logoutDiscordSession,
 } from "../utils/discordAuth";
@@ -76,23 +75,6 @@ export default function AuthModal({
     if (initialError) setError(initialError);
   }, [initialError]);
 
-  const completeDiscordSignIn = useCallback(async () => {
-    const tokenResult = await fetchDiscordFirebaseToken();
-    if (tokenResult.error) {
-      setError(tokenResult.error);
-      return false;
-    }
-    if (!tokenResult.customToken) {
-      return false;
-    }
-    const firebaseUser = await signInWithFirebaseCustomToken(
-      tokenResult.customToken,
-    );
-    onAuthSuccess?.(firebaseUser);
-    onClose?.();
-    return true;
-  }, [onAuthSuccess, onClose]);
-
   useEffect(() => {
     const onMessage = async (event) => {
       if (!isTrustedOAuthOrigin(event.origin)) return;
@@ -102,12 +84,15 @@ export default function AuthModal({
         stopPolling();
         popupRef.current = null;
         try {
-          const ok = await completeDiscordSignIn();
-          if (!ok) {
-            setError((prev) => prev || "Could not complete Discord sign-in.");
+          const discordUser = await fetchDiscordSession();
+          if (discordUser) {
+            onAuthSuccess?.(discordUser);
+            onClose?.();
+          } else {
+            setError("Discord session could not be verified. Please try again.");
           }
         } catch (err) {
-          setError(formatAuthError(err));
+          setError(err?.message || "Discord sign-in failed. Please try again.");
         } finally {
           setLoading(false);
         }
@@ -126,7 +111,7 @@ export default function AuthModal({
       window.removeEventListener("message", onMessage);
       stopPolling();
     };
-  }, [completeDiscordSignIn, stopPolling]);
+  }, [onAuthSuccess, onClose, stopPolling]);
 
   useEffect(() => {
     if (required) return;
@@ -154,13 +139,13 @@ export default function AuthModal({
     }
   };
 
-  const handleDiscord = async () => {
+  const handleDiscord = () => {
     setError(null);
     setNotice(null);
     setLoading(true);
     stopPolling();
     try {
-      const url = await fetchDiscordAuthUrl();
+      const url = createDiscordAuthorizeUrl();
       const popup = window.open(url, "oauth_popup", "width=600,height=700");
       if (!popup) {
         setLoading(false);
@@ -174,12 +159,11 @@ export default function AuthModal({
         if (!popupRef.current || popupRef.current.closed) {
           stopPolling();
           popupRef.current = null;
-          try {
-            await completeDiscordSignIn();
-          } catch (err) {
-            setError(formatAuthError(err));
-          } finally {
-            setLoading(false);
+          setLoading(false);
+          const discordUser = await fetchDiscordSession();
+          if (discordUser) {
+            onAuthSuccess?.(discordUser);
+            onClose?.();
           }
         }
       }, 500);
@@ -233,12 +217,19 @@ export default function AuthModal({
     setLoading(true);
     setError(null);
     try {
-      await logoutDiscordSession();
-      await logOut();
-      onSignOut?.();
+      if (user?.provider === "discord") {
+        await logoutDiscordSession();
+        onSignOut?.();
+      } else {
+        await logOut();
+      }
       onClose?.();
     } catch (err) {
-      setError(formatAuthError(err));
+      setError(
+        user?.provider === "discord"
+          ? err?.message || "Could not sign out of Discord."
+          : formatAuthError(err),
+      );
     } finally {
       setLoading(false);
     }

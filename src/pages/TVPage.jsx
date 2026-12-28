@@ -9,6 +9,8 @@ import {
 } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import i18n from "../i18n";
+import DiscordGate from "../components/DiscordGate";
+import { useDiscordMembership } from "../utils/useDiscordMembership";
 import {
   EPISODE_GROUP_IDS,
   applyEpisodeMapping,
@@ -431,8 +433,11 @@ export default function TVPage({
   downloads,
   onGoToDownloads,
   onEpisodeChange,
+  userDiscordId,
+  onDiscordLinked,
 }) {
   const { t } = useTranslation();
+  const discordGate = useDiscordMembership(userDiscordId);
   const [details, setDetails] = useState(null);
   const [seasonData, setSeasonData] = useState(null);
   const [failedSeasons, setFailedSeasons] = useState(() => new Set()); // season numbers which give 404 on TMDB
@@ -1662,6 +1667,7 @@ export default function TVPage({
 
   const playEpisode = useCallback(
     (ep) => {
+      discordGate.verify();
       setM3u8Url(null);
       setInterceptedSubs([]);
       resolvedPlayerUrlRef.current = null;
@@ -1680,7 +1686,7 @@ export default function TVPage({
       });
       // d and selectedSeason are stable within a season view; onHistory is useCallback in App
     },
-    [d, selectedSeason, onHistory],
+    [d, selectedSeason, onHistory, discordGate.verify],
   );
 
   const nextEp = useMemo(() => {
@@ -1899,7 +1905,19 @@ export default function TVPage({
             </div>
           </div>
 
-          {playing && selectedEp && (
+          {playing && selectedEp && !discordGate.isMember && (
+            <div className="section">
+              <DiscordGate
+                discordId={userDiscordId}
+                checking={discordGate.checking}
+                error={discordGate.error}
+                onDiscordLinked={onDiscordLinked}
+                onVerify={discordGate.verify}
+              />
+            </div>
+          )}
+
+          {playing && selectedEp && discordGate.isMember && (
             <div className="section">
               <div
                 style={{

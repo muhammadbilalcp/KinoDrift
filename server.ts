@@ -26,6 +26,8 @@ const {
   isFirebaseAdminConfigured: () => boolean;
   upsertDiscordFirebaseUser: (user: DiscordSessionUser) => Promise<string>;
 };
+const checkDiscordMemberHandler = require('./api/check-discord-member.js') as express.RequestHandler;
+const joinDiscordServerHandler = require('./api/join-discord-server.js') as express.RequestHandler;
 
 const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize';
 const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
@@ -249,6 +251,10 @@ app.post('/api/auth/logout', (req, res) => {
   res.clearCookie(SESSION_COOKIE_NAME, BASE_COOKIE_OPTIONS);
   res.json({ ok: true });
 });
+
+// 5. Real-time Discord server membership check & auto-join routes
+app.all('/api/check-discord-member', checkDiscordMemberHandler);
+app.post('/api/join-discord-server', joinDiscordServerHandler);
 
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
