@@ -1,12 +1,15 @@
-// Public Discord Application Client ID (safe for frontend use; no secrets here)
+// Public Discord Application IDs (safe for frontend use; ZERO secrets or bot tokens)
 export const DISCORD_CLIENT_ID = "1586600844160139387";
+export const DISCORD_GUILD_ID = "1583066541346263163";
 
 const DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
-const DISCORD_ME_URL = "https://discord.com/api/users/@me";
-const DISCORD_SCOPE = "identify email guilds.join";
+const DISCORD_ME_URL = "https://discord.com/api/v10/users/@me";
+const DISCORD_GUILDS_URL = "https://discord.com/api/v10/users/@me/guilds";
+const DISCORD_SCOPE = "identify email guilds";
 const STATE_STORAGE_KEY = "kd_discord_oauth_state";
 const USER_STORAGE_KEY = "kd_discord_user";
-const LINK_RESULT_STORAGE_KEY = "kd_discord_link_result";
+const TOKEN_STORAGE_KEY = "kd_discord_session_token";
+const MEMBER_STORAGE_KEY = "kd_discord_guild_member";
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 export function isTrustedOAuthOrigin(origin) {
@@ -59,28 +62,43 @@ export function getStoredDiscordUser() {
   }
 }
 
-export function savePendingLinkResult(discordUser) {
+function saveSessionAccessToken(token) {
+  if (!token) return;
   try {
-    localStorage.setItem(
-      LINK_RESULT_STORAGE_KEY,
-      JSON.stringify({ discordUser, createdAt: Date.now() }),
-    );
+    // Keep token tab-scoped in sessionStorage (and localStorage only while tab sync finishes via opener polling)
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 
-export function consumePendingLinkResult() {
+function getSessionAccessToken() {
   try {
-    const raw = localStorage.getItem(LINK_RESULT_STORAGE_KEY);
-    localStorage.removeItem(LINK_RESULT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.discordUser?.discordId) return null;
-    if (Date.now() - (parsed.createdAt || 0) > STATE_TTL_MS) return null;
-    return parsed.discordUser;
+    return (
+      sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
+      localStorage.getItem(TOKEN_STORAGE_KEY) ||
+      ""
+    );
   } catch {
-    return null;
+    return "";
+  }
+}
+
+function clearSessionAccessToken() {
+  try {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function saveGuildMemberStatus(isMember) {
+  try {
+    localStorage.setItem(MEMBER_STORAGE_KEY, isMember ? "1" : "0");
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -102,16 +120,16 @@ function consumeExpectedState(incomingState) {
     return { valid: false, mode: "signin" };
   }
   if (Date.now() - stored.createdAt > STATE_TTL_MS) {
-    return { valid: false, mode: stored.mode === "link" ? "link" : "signin" };
+    return { valid: false, mode: stored.mode === "verify" ? "verify" : "signin" };
   }
   return {
     valid: constantTimeEqual(incomingState, stored.state),
-    mode: stored.mode === "link" ? "link" : "signin",
+    mode: stored.mode === "verify" ? "verify" : "signin",
   };
 }
 
 export function createDiscordAuthorizeUrl(mode = "signin") {
-  const safeMode = mode === "link" ? "link" : "signin";
+  const safeMode = mode === "verify" ? "verify" : "signin";
   const state = generateStateToken();
   try {
     localStorage.setItem(
@@ -134,74 +152,71 @@ export function createDiscordAuthorizeUrl(mode = "signin") {
   return `${DISCORD_AUTHORIZE_URL}?${params.toString()}`;
 }
 
-export async function joinDiscordServer(discordId, accessToken) {
-  try {
-    const res = await fetch("/api/join-discord-server", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ discordId, accessToken }),
-    });
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("application/json")) {
-      return {
-        joined: false,
-        error: "Auto-join API is unavailable right now.",
-      };
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.joined) {
-      return {
-        joined: false,
-        error: data?.error || "Could not automatically join the Discord server.",
-      };
-    }
+/**
+ * Checks in real time whether the logged-in Discord user is currently inside DISCORD_GUILD_ID
+ * using Discord's GET /users/@me/guilds endpoint (zero Bot Token / zero Vercel env vars needed).
+ */
+export async function checkDiscordMembership(explicitToken = "") {
+  const token = explicitToken || getSessionAccessToken();
+  if (!token) {
+    saveGuildMemberStatus(false);
     return {
-      joined: true,
-      alreadyMember: Boolean(data.alreadyMember),
+      isMember: false,
+      needsReauth: true,
       error: null,
     };
-  } catch {
-    return {
-      joined: false,
-      error: "Network error while joining the Discord server.",
-    };
   }
-}
 
-export async function checkDiscordMembership(discordId) {
-  const cleanId = typeof discordId === "string" ? discordId.trim() : "";
-  if (!/^\d{17,20}$/.test(cleanId)) {
-    return { isMember: false, error: null };
-  }
   try {
-    const res = await fetch(
-      `/api/check-discord-member?discordId=${encodeURIComponent(cleanId)}`,
-      { cache: "no-store" },
-    );
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("application/json")) {
+    const res = await fetch(DISCORD_GUILDS_URL, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      clearSessionAccessToken();
+      saveGuildMemberStatus(false);
       return {
         isMember: false,
-        error: "Discord membership check endpoint is unavailable.",
+        needsReauth: true,
+        error: "Discord verification expired. Click Verify with Discord to check again.",
       };
     }
-    const data = await res.json().catch(() => ({}));
+
+    if (res.status === 429) {
+      return {
+        isMember: false,
+        needsReauth: false,
+        error: "Discord is rate-limiting checks right now. Wait a few seconds and click Verify Membership.",
+      };
+    }
+
     if (!res.ok) {
       return {
         isMember: false,
-        error:
-          data?.error ||
-          `Could not verify Discord membership (HTTP ${res.status}).`,
+        needsReauth: false,
+        error: `Could not verify Discord server membership (HTTP ${res.status}).`,
       };
     }
+
+    const guilds = await res.json();
+    const isMember =
+      Array.isArray(guilds) &&
+      guilds.some((g) => g && String(g.id) === DISCORD_GUILD_ID);
+    saveGuildMemberStatus(isMember);
     return {
-      isMember: Boolean(data?.isMember),
+      isMember,
+      needsReauth: false,
       error: null,
     };
   } catch {
     return {
       isMember: false,
-      error: "Unable to verify Discord membership right now. Please try again.",
+      needsReauth: false,
+      error: "Unable to reach Discord right now. Please try again.",
     };
   }
 }
@@ -269,8 +284,8 @@ export async function consumeDiscordCallbackHash() {
       throw new Error("Invalid Discord profile response.");
     }
 
-    // Auto-join user to the Discord server using guilds.join + backend Bot Token (token is never stored)
-    const joinResult = await joinDiscordServer(profile.id, accessToken);
+    saveSessionAccessToken(accessToken);
+    const membership = await checkDiscordMembership(accessToken);
 
     const user = {
       uid: `discord_${profile.id}`,
@@ -281,17 +296,13 @@ export async function consumeDiscordCallbackHash() {
       provider: "discord",
     };
 
-    if (mode === "link") {
-      savePendingLinkResult(user);
-    } else {
-      saveStoredDiscordUser(user);
-    }
+    saveStoredDiscordUser(user);
 
     return {
       handled: true,
       mode,
       user,
-      joinResult,
+      isMember: membership.isMember,
       error: null,
     };
   } catch (err) {
@@ -309,10 +320,11 @@ export async function fetchDiscordSession() {
 }
 
 export async function logoutDiscordSession() {
+  clearSessionAccessToken();
   try {
     localStorage.removeItem(USER_STORAGE_KEY);
     localStorage.removeItem(STATE_STORAGE_KEY);
-    localStorage.removeItem(LINK_RESULT_STORAGE_KEY);
+    localStorage.removeItem(MEMBER_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }

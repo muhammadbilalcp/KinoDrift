@@ -2,49 +2,48 @@ import { useState, useEffect, useCallback } from "react";
 import { checkDiscordMembership } from "./discordAuth";
 
 /**
- * Real-time Discord server membership check for the video player gate.
- * Re-verifies on mount, when discordId changes, and whenever the user returns to the tab.
+ * Real-time Discord server membership check.
+ * Only enforced for users who signed in with Continue with Discord (enabled === true).
+ * Re-verifies on mount, Play click, tab focus, and Verify Membership click.
  */
-export function useDiscordMembership(discordId) {
+export function useDiscordMembership(enabled) {
   const [state, setState] = useState({
-    checking: Boolean(discordId),
-    isMember: false,
+    checking: Boolean(enabled),
+    isMember: !enabled,
+    needsReauth: false,
     error: null,
-    checkedOnce: false,
   });
 
   const verify = useCallback(async () => {
-    if (!discordId) {
+    if (!enabled) {
       setState({
         checking: false,
-        isMember: false,
+        isMember: true,
+        needsReauth: false,
         error: null,
-        checkedOnce: true,
       });
-      return false;
+      return true;
     }
 
     setState((prev) => ({ ...prev, checking: true, error: null }));
-    const res = await checkDiscordMembership(discordId);
+    const res = await checkDiscordMembership();
     setState({
       checking: false,
       isMember: res.isMember,
+      needsReauth: Boolean(res.needsReauth),
       error: res.error,
-      checkedOnce: true,
     });
     return res.isMember;
-  }, [discordId]);
+  }, [enabled]);
 
   useEffect(() => {
     verify();
   }, [verify]);
 
-  // Immediately re-check when the user returns to the tab (e.g., after leaving/rejoining Discord)
+  // Immediately re-check when the user returns to the tab (e.g., after leaving/rejoining the server)
   useEffect(() => {
-    if (!discordId) return;
-    const onFocus = () => {
-      verify();
-    };
+    if (!enabled) return;
+    const onFocus = () => verify();
     const onVisibility = () => {
       if (document.visibilityState === "visible") verify();
     };
@@ -54,7 +53,7 @@ export function useDiscordMembership(discordId) {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [discordId, verify]);
+  }, [enabled, verify]);
 
   return {
     ...state,

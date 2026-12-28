@@ -300,11 +300,8 @@ export default function App() {
           try {
             window.opener.postMessage(
               result.user
-                ? result.mode === "link"
-                  ? {
-                      type: "DISCORD_LINK_SUCCESS",
-                      discordUser: result.user,
-                    }
+                ? result.mode === "verify"
+                  ? { type: "DISCORD_VERIFY_SUCCESS" }
                   : { type: "OAUTH_AUTH_SUCCESS" }
                 : {
                     type: "OAUTH_AUTH_ERROR",
@@ -313,10 +310,10 @@ export default function App() {
               window.location.origin,
             );
           } catch {
-            // Opener polling will still pick up the saved user from localStorage
+            // Opener polling will still pick up the saved user/token from storage
           }
           window.close();
-          if (result.user && result.mode !== "link") {
+          if (result.user && result.mode !== "verify") {
             discordUserRef.current = result.user;
             discordInitDoneRef.current = true;
             hydrateUserAccount(result.user);
@@ -336,20 +333,9 @@ export default function App() {
         // Same-tab redirect flow (e.g., mobile Safari)
         discordInitDoneRef.current = true;
         if (result.user) {
-          if (result.mode === "link") {
-            const active = userRef.current || firebaseUserRef.current;
-            if (active?.uid) {
-              setLinkedDiscordId(result.user.discordId);
-              storage.set(`u_${active.uid}_discordId`, result.user.discordId);
-              if (active.provider !== "discord") {
-                saveUserDiscordId(active.uid, result.user.discordId, result.user);
-              }
-            }
-          } else {
-            discordUserRef.current = result.user;
-            if (!firebaseUserRef.current) {
-              hydrateUserAccount(result.user);
-            }
+          discordUserRef.current = result.user;
+          if (!firebaseUserRef.current) {
+            hydrateUserAccount(result.user);
           }
         } else if (result.error) {
           setAuthError(result.error);
@@ -1714,8 +1700,7 @@ export default function App() {
                 downloads={downloads}
                 onGoToDownloads={handleGoToDownloads}
                 onSelect={handleSelectResult}
-                userDiscordId={user?.discordId || linkedDiscordId}
-                onDiscordLinked={handleDiscordLinked}
+                enforceDiscordGate={user?.provider === "discord"}
               />
             )}
             {page === "tv" && selected && (
@@ -1739,8 +1724,7 @@ export default function App() {
                 downloads={downloads}
                 onGoToDownloads={handleGoToDownloads}
                 onEpisodeChange={setWatchingEpisode}
-                userDiscordId={user?.discordId || linkedDiscordId}
-                onDiscordLinked={handleDiscordLinked}
+                enforceDiscordGate={user?.provider === "discord"}
               />
             )}
             {page === "history" && (

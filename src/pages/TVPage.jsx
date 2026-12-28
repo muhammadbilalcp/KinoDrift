@@ -433,11 +433,10 @@ export default function TVPage({
   downloads,
   onGoToDownloads,
   onEpisodeChange,
-  userDiscordId,
-  onDiscordLinked,
+  enforceDiscordGate = false,
 }) {
   const { t } = useTranslation();
-  const discordGate = useDiscordMembership(userDiscordId);
+  const discordGate = useDiscordMembership(enforceDiscordGate);
   const [details, setDetails] = useState(null);
   const [seasonData, setSeasonData] = useState(null);
   const [failedSeasons, setFailedSeasons] = useState(() => new Set()); // season numbers which give 404 on TMDB
@@ -1908,10 +1907,9 @@ export default function TVPage({
           {playing && selectedEp && !discordGate.isMember && (
             <div className="section">
               <DiscordGate
-                discordId={userDiscordId}
                 checking={discordGate.checking}
+                needsReauth={discordGate.needsReauth}
                 error={discordGate.error}
-                onDiscordLinked={onDiscordLinked}
                 onVerify={discordGate.verify}
               />
             </div>

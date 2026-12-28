@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
-  consumePendingLinkResult,
   createDiscordAuthorizeUrl,
   isTrustedOAuthOrigin,
 } from "../utils/discordAuth";
@@ -14,13 +13,12 @@ function DiscordMark() {
 }
 
 export default function DiscordGate({
-  discordId,
   checking,
+  needsReauth,
   error,
-  onDiscordLinked,
   onVerify,
 }) {
-  const [linking, setLinking] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [localError, setLocalError] = useState(null);
   const popupRef = useRef(null);
   const pollTimerRef = useRef(null);
@@ -32,37 +30,25 @@ export default function DiscordGate({
     }
   }, []);
 
-  const handleLinkedUser = useCallback(
-    async (discordUser) => {
-      if (!discordUser?.discordId) return;
-      setLocalError(null);
-      await onDiscordLinked?.(discordUser);
-      await onVerify?.();
-    },
-    [onDiscordLinked, onVerify],
-  );
-
   useEffect(() => {
     const onMessage = async (event) => {
       if (!isTrustedOAuthOrigin(event.origin)) return;
       if (!popupRef.current || event.source !== popupRef.current) return;
 
-      if (event.data?.type === "DISCORD_LINK_SUCCESS") {
+      if (
+        event.data?.type === "DISCORD_VERIFY_SUCCESS" ||
+        event.data?.type === "OAUTH_AUTH_SUCCESS"
+      ) {
         stopPolling();
         popupRef.current = null;
-        setLinking(false);
-        const pendingUser =
-          event.data.discordUser || consumePendingLinkResult();
-        if (pendingUser) {
-          await handleLinkedUser(pendingUser);
-        } else {
-          await onVerify?.();
-        }
+        setOpening(false);
+        setLocalError(null);
+        await onVerify?.();
       } else if (event.data?.type === "OAUTH_AUTH_ERROR") {
         stopPolling();
         popupRef.current = null;
-        setLinking(false);
-        setLocalError(event.data?.error || "Discord linking failed.");
+        setOpening(false);
+        setLocalError(event.data?.error || "Discord verification failed.");
       }
     };
 
@@ -71,17 +57,21 @@ export default function DiscordGate({
       window.removeEventListener("message", onMessage);
       stopPolling();
     };
-  }, [handleLinkedUser, onVerify, stopPolling]);
+  }, [onVerify, stopPolling]);
 
-  const handleLinkOrJoin = () => {
+  const handleReverifyOAuth = () => {
     setLocalError(null);
-    setLinking(true);
+    setOpening(true);
     stopPolling();
     try {
-      const url = createDiscordAuthorizeUrl("link");
-      const popup = window.open(url, "discord_link_popup", "width=600,height=700");
+      const url = createDiscordAuthorizeUrl("verify");
+      const popup = window.open(
+        url,
+        "discord_verify_popup",
+        "width=600,height=700",
+      );
       if (!popup) {
-        setLinking(false);
+        setOpening(false);
         setLocalError(
           "Popup was blocked by your browser. Allow popups for this site and try again.",
         );
@@ -92,23 +82,17 @@ export default function DiscordGate({
         if (!popupRef.current || popupRef.current.closed) {
           stopPolling();
           popupRef.current = null;
-          setLinking(false);
-          const pendingUser = consumePendingLinkResult();
-          if (pendingUser) {
-            await handleLinkedUser(pendingUser);
-          } else {
-            await onVerify?.();
-          }
+          setOpening(false);
+          await onVerify?.();
         }
       }, 500);
     } catch (err) {
-      setLocalError(err?.message || "Could not start Discord linking.");
-      setLinking(false);
+      setLocalError(err?.message || "Could not open Discord verification.");
+      setOpening(false);
     }
   };
 
   const displayError = localError || error;
-  const hasDiscord = Boolean(discordId);
 
   return (
     <div
@@ -165,9 +149,9 @@ export default function DiscordGate({
         >
           {checking
             ? "Checking Discord Membership…"
-            : hasDiscord
-              ? "Join Our Discord Server to Watch"
-              : "Link Discord to Unlock"}
+            : needsReauth
+              ? "Verify Your Discord Account"
+              : "Join Our Discord Server to Watch"}
         </h2>
 
         <p
@@ -179,10 +163,10 @@ export default function DiscordGate({
           }}
         >
           {checking
-            ? "Verifying that your account is currently inside the KinoDrift Discord server."
-            : hasDiscord
-              ? "Movies and shows are locked unless you are currently a member of our Discord server. Rejoin below and click Verify Membership to unlock instantly."
-              : "Connect your Discord account to automatically join the KinoDrift Discord server and unlock streaming."}
+            ? "Verifying that your Discord account is currently inside the KinoDrift Discord server."
+            : needsReauth
+              ? "Tap below to confirm with Discord that you are currently a member of our server and unlock playback."
+              : "Because you signed in with Discord, you must currently be inside our Discord server to watch. Rejoin our server, then click Verify Membership."}
         </p>
 
         {displayError && (
@@ -213,8 +197,8 @@ export default function DiscordGate({
         >
           <button
             type="button"
-            onClick={handleLinkOrJoin}
-            disabled={linking || checking}
+            onClick={handleReverifyOAuth}
+            disabled={opening || checking}
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -227,22 +211,20 @@ export default function DiscordGate({
               color: "#ffffff",
               fontSize: 14,
               fontWeight: 700,
-              cursor: linking || checking ? "not-allowed" : "pointer",
-              opacity: linking || checking ? 0.7 : 1,
+              cursor: opening || checking ? "not-allowed" : "pointer",
+              opacity: opening || checking ? 0.7 : 1,
             }}
           >
             <DiscordMark />
-            {linking
+            {opening
               ? "Opening Discord…"
-              : hasDiscord
-                ? "Join / Link Discord Server"
-                : "Link Discord to Unlock"}
+              : "Join / Verify with Discord"}
           </button>
 
           <button
             type="button"
             onClick={() => onVerify?.()}
-            disabled={checking || linking}
+            disabled={checking || opening}
             className="btn btn-ghost"
             style={{
               padding: "12px 20px",
@@ -250,7 +232,7 @@ export default function DiscordGate({
               border: "1px solid rgba(255,255,255,0.18)",
               fontSize: 14,
               fontWeight: 600,
-              cursor: checking || linking ? "not-allowed" : "pointer",
+              cursor: checking || opening ? "not-allowed" : "pointer",
             }}
           >
             {checking ? "Checking…" : "Verify Membership"}

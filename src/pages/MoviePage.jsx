@@ -101,11 +101,10 @@ export default function MoviePage({
   downloads,
   onGoToDownloads,
   onSelect,
-  userDiscordId,
-  onDiscordLinked,
+  enforceDiscordGate = false,
 }) {
   const { t } = useTranslation();
-  const discordGate = useDiscordMembership(userDiscordId);
+  const discordGate = useDiscordMembership(enforceDiscordGate);
   const [details, setDetails] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [showDownload, setShowDownload] = useState(false);
@@ -1037,10 +1036,9 @@ export default function MoviePage({
         !discordGate.isMember && (
           <div className="section">
             <DiscordGate
-              discordId={userDiscordId}
               checking={discordGate.checking}
+              needsReauth={discordGate.needsReauth}
               error={discordGate.error}
-              onDiscordLinked={onDiscordLinked}
               onVerify={discordGate.verify}
             />
           </div>
