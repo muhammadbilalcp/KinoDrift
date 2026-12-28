@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createServer as createViteServer } from 'vite';
@@ -16,6 +17,15 @@ import {
   saveSession,
 } from './server/oauthHelpers.ts';
 import type { DiscordSessionUser } from './server/oauthHelpers.ts';
+
+const require = createRequire(import.meta.url);
+const {
+  isFirebaseAdminConfigured,
+  upsertDiscordFirebaseUser,
+} = require('./api/_lib/firebaseAdmin.js') as {
+  isFirebaseAdminConfigured: () => boolean;
+  upsertDiscordFirebaseUser: (user: DiscordSessionUser) => Promise<string>;
+};
 
 const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize';
 const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
@@ -152,6 +162,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       username?: string;
       global_name?: string | null;
       email?: string | null;
+      verified?: boolean;
       avatar?: string | null;
     };
     if (!meResp.ok || !profile.id) {
@@ -162,10 +173,15 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       uid: `discord_${profile.id}`,
       discordId: profile.id,
       email: profile.email || '',
+      emailVerified: Boolean(profile.verified),
       displayName: profile.global_name || profile.username || 'Discord User',
       photoURL: buildDiscordAvatarUrl(profile.id, profile.avatar),
       provider: 'discord',
     };
+
+    if (isFirebaseAdminConfigured()) {
+      await upsertDiscordFirebaseUser(user);
+    }
 
     const sessionId = crypto.randomBytes(32).toString('hex');
     saveSession(sessionId, tokenData.access_token, user);
@@ -193,6 +209,33 @@ app.get('/api/auth/status', (req, res) => {
     return;
   }
   res.json({ connected: true, user: session.user });
+});
+
+// 3b. Mint a real Firebase custom token for the verified Discord session cookie
+app.get('/api/auth/firebase-token', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  const session = getSession(sid);
+  if (!session) {
+    res.status(401).json({ error: 'No active Discord session.' });
+    return;
+  }
+  if (!isFirebaseAdminConfigured()) {
+    res.status(500).json({
+      error:
+        'FIREBASE_SERVICE_ACCOUNT_KEY is not configured in Settings > Secrets.',
+    });
+    return;
+  }
+  try {
+    const customToken = await upsertDiscordFirebaseUser(session.user);
+    res.json({ customToken, user: session.user });
+  } catch (err) {
+    console.error('Failed to mint Firebase custom token:', err);
+    res.status(500).json({
+      error: 'Failed to link Discord account with Firebase.',
+    });
+  }
 });
 
 // 4. Logout endpoint with exact Origin CSRF verification

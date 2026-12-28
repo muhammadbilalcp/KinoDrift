@@ -8,6 +8,7 @@ import {
   getRedirectResult,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   updateProfile,
   sendPasswordResetEmail,
   signOut,
@@ -42,6 +43,9 @@ export function isAdminUser(user) {
   if (!user || user.provider === "discord") return false;
   if (ADMIN_UID && ADMIN_UID !== "PASTE_YOUR_UID_HERE" && user.uid === ADMIN_UID) {
     return true;
+  }
+  if (user.uid && user.uid.startsWith("discord_")) {
+    return false;
   }
   if (
     ADMIN_EMAIL &&
@@ -140,6 +144,12 @@ export async function signInWithEmail(email, password) {
 
 export async function resetPassword(email) {
   await sendPasswordResetEmail(auth, email);
+}
+
+export async function signInWithFirebaseCustomToken(customToken) {
+  const result = await signInWithCustomToken(auth, customToken);
+  await syncUserProfile(result.user);
+  return result.user;
 }
 
 export async function logOut() {

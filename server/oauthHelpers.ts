@@ -9,6 +9,7 @@ export interface DiscordSessionUser {
   uid: string;
   discordId: string;
   email: string;
+  emailVerified?: boolean;
   displayName: string;
   photoURL: string;
   provider: 'discord';

@@ -41,16 +41,13 @@ import {
   isAdminUser,
   onAuthChange,
   checkRedirectSignIn,
+  signInWithFirebaseCustomToken,
   syncUserProfile,
   formatAuthError,
   loadUserCloudData,
   saveUserCloudData,
 } from "./utils/firebase";
-import {
-  consumeDiscordCallbackHash,
-  fetchDiscordSession,
-  hasDiscordCallbackHash,
-} from "./utils/discordAuth";
+import { fetchDiscordFirebaseToken } from "./utils/discordAuth";
 
 // Lazy-loaded pages: each chunk is only downloaded when the user first visits
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -97,10 +94,6 @@ export default function App() {
   const discordInitDoneRef = useRef(false);
   const syncedProfileUidRef = useRef(null);
   const [cloudHydrated, setCloudHydrated] = useState(false);
-  const [discordCallbackPending, setDiscordCallbackPending] = useState(() =>
-    hasDiscordCallbackHash(),
-  );
-  const discordCallbackStartedRef = useRef(false);
 
   // Navigation history stack for Ctrl+Z back navigation
   const [navStack, setNavStack] = useState([]);
@@ -275,93 +268,41 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
 
-    async function initDiscordAuth() {
-      if (discordCallbackStartedRef.current) return;
-      if (hasDiscordCallbackHash()) {
-        discordCallbackStartedRef.current = true;
-        const result = await consumeDiscordCallbackHash();
+    async function resumeDiscordIntoFirebase() {
+      if (discordInitDoneRef.current) return;
+      discordInitDoneRef.current = true;
+      try {
+        const tokenResult = await fetchDiscordFirebaseToken();
         if (!mounted) return;
-
-        const isPopup =
-          typeof window !== "undefined" &&
-          window.opener &&
-          window.opener !== window;
-        if (isPopup) {
-          try {
-            window.opener.postMessage(
-              result.user
-                ? { type: "OAUTH_AUTH_SUCCESS" }
-                : {
-                    type: "OAUTH_AUTH_ERROR",
-                    error: result.error || "Discord sign-in failed.",
-                  },
-              window.location.origin,
-            );
-          } catch {
-            // Opener polling will still pick up the saved user from localStorage
-          }
-          window.close();
-          // Fallback if browser blocks window.close()
-          if (result.user) {
-            discordUserRef.current = result.user;
-            discordInitDoneRef.current = true;
-            hydrateUserAccount(result.user);
-            setAuthReady(true);
-            setDiscordCallbackPending(false);
-          } else if (result.error) {
-            setAuthError(result.error);
-            discordInitDoneRef.current = true;
-            setAuthReady(true);
-            setDiscordCallbackPending(false);
-          }
+        if (tokenResult.customToken && !firebaseUserRef.current) {
+          await signInWithFirebaseCustomToken(tokenResult.customToken);
           return;
         }
-
-        // Same-tab redirect flow (e.g., mobile Safari)
-        discordInitDoneRef.current = true;
-        if (result.user) {
-          discordUserRef.current = result.user;
-          if (!firebaseUserRef.current) {
-            hydrateUserAccount(result.user);
-          }
-        } else if (result.error) {
-          setAuthError(result.error);
+        if (tokenResult.error) {
+          setAuthError(tokenResult.error);
         }
-        setAuthReady(true);
-        setDiscordCallbackPending(false);
-        return;
+      } catch (err) {
+        if (mounted) setAuthError(formatAuthError(err));
       }
-
-      const discordUser = await fetchDiscordSession();
-      if (!mounted) return;
-      discordUserRef.current = discordUser;
-      discordInitDoneRef.current = true;
-
-      if (!firebaseUserRef.current && discordUser) {
-        hydrateUserAccount(discordUser);
-        setAuthReady(true);
-      } else if (firebaseInitDoneRef.current) {
+      if (mounted && firebaseInitDoneRef.current && !firebaseUserRef.current) {
         setAuthReady(true);
       }
-      setDiscordCallbackPending(false);
     }
-
-    initDiscordAuth();
 
     const unsub = onAuthChange((firebaseUser) => {
       firebaseUserRef.current = firebaseUser;
       firebaseInitDoneRef.current = true;
 
       if (firebaseUser) {
+        discordInitDoneRef.current = true;
         hydrateUserAccount(firebaseUser);
-        setAuthReady(true);
-      } else if (discordUserRef.current) {
-        hydrateUserAccount(discordUserRef.current);
         setAuthReady(true);
       } else {
         hydrateUserAccount(null);
         if (discordInitDoneRef.current) {
           setAuthReady(true);
+        } else {
+          resumeDiscordIntoFirebase();
         }
       }
     });
@@ -1288,31 +1229,6 @@ export default function App() {
     },
     [navigate],
   );
-
-  if (discordCallbackPending) {
-    return (
-      <div
-        style={{
-          position: "fixed",
-          inset: 0,
-          background: "#090b10",
-          color: "#ffffff",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 16,
-          padding: 24,
-          textAlign: "center",
-        }}
-      >
-        <div className="spinner" />
-        <p style={{ fontSize: 14, color: "rgba(255,255,255,0.75)", margin: 0 }}>
-          Completing Discord sign-in…
-        </p>
-      </div>
-    );
-  }
 
   // Secret /admin route: strictly gated by admin check; all others get plain 404 Not Found
   if (isAdminRoute) {

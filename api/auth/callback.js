@@ -13,6 +13,10 @@ const {
   buildDiscordAvatarUrl,
   renderOAuthCallbackHtml,
 } = require("../_lib/oauth");
+const {
+  isFirebaseAdminConfigured,
+  upsertDiscordFirebaseUser,
+} = require("../_lib/firebaseAdmin");
 
 const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
 const DISCORD_ME_URL = "https://discord.com/api/users/@me";
@@ -100,10 +104,15 @@ module.exports = async function handler(req, res) {
       uid: `discord_${profile.id}`,
       discordId: profile.id,
       email: profile.email || "",
+      emailVerified: Boolean(profile.verified),
       displayName: profile.global_name || profile.username || "Discord User",
       photoURL: buildDiscordAvatarUrl(profile.id, profile.avatar),
       provider: "discord",
     };
+
+    if (isFirebaseAdminConfigured()) {
+      await upsertDiscordFirebaseUser(user);
+    }
 
     const signedSession = signPayload(
       {
