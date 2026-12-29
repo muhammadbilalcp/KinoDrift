@@ -12,10 +12,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isAdmin() {
+    function isOwnerAdmin() {
       return isSignedIn() &&
         request.auth.token.email_verified == true &&
         request.auth.token.email == 'mongolance080@gmail.com';
+    }
+
+    function isScopedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'offscreenstudios87@gmail.com';
     }
 
     function isValidSubmission() {
@@ -32,27 +38,30 @@ service cloud.firestore {
     }
 
     // Existing KinoDrift user profiles & synced watch data
+    // Scoped admin (offscreenstudios87@gmail.com) can ONLY read users who signed up from 2026-12-29T11:17:38.000Z onwards.
     match /users/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow write: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid) ||
+        isOwnerAdmin() ||
+        (isScopedAdmin() && resource.data.createdAtMs >= 1798543058000);
+      allow write: if isOwner(uid) || isOwnerAdmin();
     }
 
     // KinoDrift Official config (official domain, Discord/Telegram links, domain history)
     match /official/{docId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isOwnerAdmin();
     }
 
-    // Official announcements (public read, admin write)
+    // Official announcements (public read, owner admin write)
     match /official_announcements/{announcementId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isOwnerAdmin();
     }
 
-    // Contact enquiries & Brand Protection reports (public create, admin read/update/delete)
+    // Contact enquiries & Brand Protection reports (public create, owner admin read/update/delete)
     match /official_submissions/{submissionId} {
       allow create: if isValidSubmission();
-      allow read, update, delete: if isAdmin();
+      allow read, update, delete: if isOwnerAdmin();
     }
   }
 }

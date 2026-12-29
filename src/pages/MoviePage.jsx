@@ -150,9 +150,9 @@ export default function MoviePage({
   const [collection, setCollection] = useState(null); // { name, parts }
   // Webview loading overlay
   const [webviewLoading, setWebviewLoading] = useState(false);
-  // Web-mode Popup Shield (applies iframe sandbox to block popups on sources that allow it)
+  // Web-mode Popup Shield (ON by default to block popups & redirects outside the site)
   const [popupShield, setPopupShield] = useState(
-    () => !!storage.get("popupShield"),
+    () => storage.get("popupShield_v2") !== false,
   );
 
   // ID the selected source expects (TMDB id, or converted IMDb id)
@@ -1321,7 +1321,7 @@ export default function MoviePage({
                     onClick={() => {
                       const next = !popupShield;
                       setPopupShield(next);
-                      storage.set("popupShield", next);
+                      storage.set("popupShield_v2", next);
                       setWebviewLoading(true);
                     }}
                     title={
@@ -1341,19 +1341,6 @@ export default function MoviePage({
                     <ShieldBlockIcon />
                     <span>{popupShield ? "Shield ON" : "Shield OFF"}</span>
                   </button>
-                  {/* Open stream directly in a new browser tab */}
-                  {playerDirectUrl && (
-                    <a
-                      href={playerDirectUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="player-overlay-btn"
-                      title="Open player in a new tab"
-                      style={{ textDecoration: "none" }}
-                    >
-                      <PopOutIcon />
-                    </a>
-                  )}
                 </>
               )}
             </div>

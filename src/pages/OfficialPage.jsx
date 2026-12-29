@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { KinoDriftLogo } from "../components/Icons";
 import OfficialAdminPanel from "../components/OfficialAdminPanel";
-import { isAdminUser } from "../utils/firebase";
+import { isOwnerAdmin } from "../utils/firebase";
 import {
   DEFAULT_OFFICIAL_CONFIG,
   ENQUIRY_CATEGORIES,
@@ -101,7 +101,7 @@ const NAV_ITEMS = [
 
 export default function OfficialPage({ user, authReady, onVisitApp }) {
   const rootRef = useRef(null);
-  const isAdmin = Boolean(authReady && isAdminUser(user));
+  const isAdmin = Boolean(authReady && isOwnerAdmin(user));
 
   const [config, setConfig] = useState(DEFAULT_OFFICIAL_CONFIG);
   const [announcements, setAnnouncements] = useState([]);

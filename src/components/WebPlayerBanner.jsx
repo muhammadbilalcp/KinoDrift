@@ -61,25 +61,6 @@ export default function WebPlayerBanner({ playerUrl }) {
         >
           Open App in New Tab
         </a>
-        {playerUrl && playerUrl !== "about:blank" && (
-          <a
-            href={playerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              padding: "5px 11px",
-              borderRadius: 6,
-              background: "rgba(255,255,255,0.1)",
-              border: "1px solid rgba(255,255,255,0.18)",
-              color: "#fff",
-              fontWeight: 500,
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Open Player
-          </a>
-        )}
         <button
           onClick={() => setDismissed(true)}
           aria-label="Dismiss notice"

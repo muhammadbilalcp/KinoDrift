@@ -2,9 +2,12 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { KinoDriftLogo, CloseIcon } from "../components/Icons";
 import {
   fetchAllUsers,
+  fetchScopedUsers,
   updateUserDocument,
   deleteUserDocument,
   cleanupRemovedSeedUsers,
+  isOwnerAdmin,
+  SCOPED_ADMIN_SINCE_MS,
 } from "../utils/firebase";
 import { imgUrl } from "../utils/api";
 
@@ -74,6 +77,7 @@ function formatWatchItemLabel(item) {
 }
 
 export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
+  const ownerAdmin = isOwnerAdmin(user);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -129,20 +133,29 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
     setLoading(true);
     setError(null);
     try {
-      await cleanupRemovedSeedUsers();
-      const list = await fetchAllUsers();
+      let list;
+      if (ownerAdmin) {
+        await cleanupRemovedSeedUsers();
+        list = await fetchAllUsers();
+      } else {
+        list = await fetchScopedUsers(SCOPED_ADMIN_SINCE_MS);
+        list = list.filter((u) => {
+          const created = toMillis(u.createdAtMs) || toMillis(u.createdAt);
+          return created >= SCOPED_ADMIN_SINCE_MS;
+        });
+      }
       list.sort((a, b) => toMillis(b.lastLogin) - toMillis(a.lastLogin));
       setUsers(list);
     } catch (err) {
       setError(
         err?.code === "permission-denied"
-          ? `Permission denied reading/writing Firestore \`users\` collection. Paste these rules in Firebase Console → Firestore Database → Rules:\n\nrules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{userId} {\n      allow read, write: if request.auth != null && (request.auth.uid == userId || request.auth.uid == "${user?.uid || ""}" || request.auth.token.email == "mongolance080@gmail.com");\n    }\n  }\n}`
+          ? `Permission denied reading Firestore \`users\` collection. Publish the updated /firestore.rules file in Firebase Console → Firestore Database → Rules.`
           : err?.message || "Failed to load users from Firestore.",
       );
     } finally {
       setLoading(false);
     }
-  }, [user?.uid]);
+  }, [ownerAdmin]);
 
   const handleDeleteUser = async (uid) => {
     setDeletingUid(uid);
@@ -456,7 +469,7 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
           >
             {loading ? "Refreshing…" : "Refresh Users"}
           </button>
-          {onOpenOfficial && (
+          {ownerAdmin && onOpenOfficial && (
             <button
               type="button"
               onClick={onOpenOfficial}
@@ -482,6 +495,23 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
       </header>
 
       <main style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 32px 64px" }}>
+        {!ownerAdmin && (
+          <div
+            style={{
+              marginBottom: 18,
+              padding: "12px 16px",
+              borderRadius: 10,
+              border: "1px solid rgba(56, 189, 248, 0.28)",
+              background: "rgba(56, 189, 248, 0.08)",
+              color: "#bae6fd",
+              fontSize: 13,
+              lineHeight: 1.5,
+            }}
+          >
+            Watch Activity View — showing only users who signed up from{" "}
+            {new Date(SCOPED_ADMIN_SINCE_MS).toLocaleString()} onwards.
+          </div>
+        )}
         {/* Summary Stats */}
         <div
           style={{
@@ -812,21 +842,24 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
                             >
                               Watched ({historyList.length})
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditor(u)}
-                              className="btn btn-ghost"
-                              style={{
-                                padding: "7px 14px",
-                                fontSize: 12.5,
-                                fontWeight: 600,
-                                border: "1px solid rgba(255,255,255,0.15)",
-                                color: "#ffffff",
-                              }}
-                            >
-                              Edit
-                            </button>
-                            {u.uid !== user?.uid &&
+                            {ownerAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => openEditor(u)}
+                                className="btn btn-ghost"
+                                style={{
+                                  padding: "7px 14px",
+                                  fontSize: 12.5,
+                                  fontWeight: 600,
+                                  border: "1px solid rgba(255,255,255,0.15)",
+                                  color: "#ffffff",
+                                }}
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {ownerAdmin &&
+                              u.uid !== user?.uid &&
                               (confirmDeleteUid === u.uid ? (
                                 <button
                                   type="button"

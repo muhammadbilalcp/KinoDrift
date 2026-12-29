@@ -22,6 +22,8 @@ import {
   deleteDoc,
   collection,
   getDocs,
+  query,
+  where,
   serverTimestamp,
 } from "firebase/firestore";
 
@@ -35,11 +37,18 @@ const firebaseConfig = {
   measurementId: "G-CEYV1JEC4T",
 };
 
-// Admin access gate for the secret /admin dashboard
+// Admin access gate for the secret /admin dashboard and /official management panel
 export const ADMIN_UID = "PASTE_YOUR_UID_HERE";
-export const ADMIN_EMAIL = "mongolance080@gmail.com";
+export const OWNER_ADMIN_EMAIL = "mongolance080@gmail.com";
+export const SCOPED_ADMIN_EMAIL = "offscreenstudios87@gmail.com";
+export const ADMIN_EMAILS = [OWNER_ADMIN_EMAIL, SCOPED_ADMIN_EMAIL];
+export const ADMIN_EMAIL = OWNER_ADMIN_EMAIL;
 
-export function isAdminUser(user) {
+// Scoped admin (offscreenstudios87@gmail.com) sees ONLY users who sign up from this moment onwards.
+export const SCOPED_ADMIN_SINCE_ISO = "2026-12-29T11:17:38.000Z";
+export const SCOPED_ADMIN_SINCE_MS = 1798543058000;
+
+export function isOwnerAdmin(user) {
   if (!user || user.provider === "discord") return false;
   if (ADMIN_UID && ADMIN_UID !== "PASTE_YOUR_UID_HERE" && user.uid === ADMIN_UID) {
     return true;
@@ -47,14 +56,23 @@ export function isAdminUser(user) {
   if (user.uid && user.uid.startsWith("discord_")) {
     return false;
   }
-  if (
-    ADMIN_EMAIL &&
-    user.email &&
-    user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-  ) {
-    return true;
-  }
-  return false;
+  return (
+    Boolean(user.email) &&
+    user.email.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()
+  );
+}
+
+export function isScopedAdmin(user) {
+  if (!user || user.provider === "discord") return false;
+  if (user.uid && user.uid.startsWith("discord_")) return false;
+  return (
+    Boolean(user.email) &&
+    user.email.toLowerCase() === SCOPED_ADMIN_EMAIL.toLowerCase()
+  );
+}
+
+export function isAdminUser(user) {
+  return isOwnerAdmin(user) || isScopedAdmin(user);
 }
 
 export const app = initializeApp(firebaseConfig);
@@ -75,20 +93,24 @@ if (typeof window !== "undefined") {
 }
 
 // Automatically save or update user profile metadata in Firestore `users/{uid}`
-export async function syncUserProfile(user) {
+export async function syncUserProfile(user, { isNewUser = false } = {}) {
   if (!user?.uid) return;
   try {
-    await setDoc(
-      doc(db, "users", user.uid),
-      {
-        uid: user.uid,
-        email: user.email || "",
-        displayName: user.displayName || "",
-        photoURL: user.photoURL || "",
-        lastLogin: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    const payload = {
+      uid: user.uid,
+      email: user.email || "",
+      displayName: user.displayName || "",
+      photoURL: user.photoURL || "",
+      lastLogin: serverTimestamp(),
+    };
+    const metaCreatedMs = Date.parse(user.metadata?.creationTime || "");
+    if (isNewUser || (!Number.isNaN(metaCreatedMs) && metaCreatedMs >= SCOPED_ADMIN_SINCE_MS)) {
+      payload.createdAtMs = !Number.isNaN(metaCreatedMs)
+        ? metaCreatedMs
+        : Date.now();
+      payload.createdAt = new Date(payload.createdAtMs).toISOString();
+    }
+    await setDoc(doc(db, "users", user.uid), payload, { merge: true });
   } catch {
     // Ignore silently if Firestore rules/network temporarily prevent writing
   }
@@ -132,7 +154,7 @@ export async function signUpWithEmail(email, password, displayName = "") {
     await result.user.reload();
   }
   const finalUser = auth.currentUser || result.user;
-  await syncUserProfile(finalUser);
+  await syncUserProfile(finalUser, { isNewUser: true });
   return finalUser;
 }
 
@@ -273,6 +295,18 @@ export async function cleanupRemovedSeedUsers() {
 // Admin helpers: list, update, and delete documents in `users` collection
 export async function fetchAllUsers() {
   const snapshot = await getDocs(collection(db, "users"));
+  return snapshot.docs.map((d) => ({
+    uid: d.id,
+    ...d.data(),
+  }));
+}
+
+export async function fetchScopedUsers(sinceMs = SCOPED_ADMIN_SINCE_MS) {
+  const q = query(
+    collection(db, "users"),
+    where("createdAtMs", ">=", sinceMs),
+  );
+  const snapshot = await getDocs(q);
   return snapshot.docs.map((d) => ({
     uid: d.id,
     ...d.data(),
