@@ -79,7 +79,6 @@ import { setPlayerGamepadActive } from "../utils/gamepadPlayerState";
 import HiAnimeLoader from "../components/HiAnimeLoader";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
-import { getCopyrightNotice } from "../utils/copyrightBlock";
 import DiscordGate from "../components/DiscordGate";
 import { useDiscordMembership } from "../utils/useDiscordMembership";
 
@@ -236,10 +235,6 @@ export default function MoviePage({
   const title = d.title || d.name;
   const year = (d.release_date || "").slice(0, 4);
   const mediaName = `${title}${year ? " (" + year + ")" : ""}`;
-  const copyrightNotice = useMemo(
-    () => getCopyrightNotice(d) || getCopyrightNotice(item),
-    [d, item],
-  );
 
   const { watchedSecs, totalSecs, displayPct, progressLabel } = useMemo(() => {
     const watchedSecs = storage.get("dlTime_" + progressKey) || 0;
@@ -745,13 +740,12 @@ export default function MoviePage({
   }, [playing, progressKey, watchedThreshold, playerSource, progressViaFrames]);
 
   const handlePlay = useCallback(() => {
-    if (copyrightNotice) return;
     discordGate.verify();
     setM3u8Url(null);
     setInterceptedSubs([]);
     setPlaying(true);
     onHistory({ ...d, media_type: "movie" });
-  }, [d, onHistory, copyrightNotice, discordGate.verify]);
+  }, [d, onHistory, discordGate.verify]);
 
   // Intercept fullscreen requests from embedded players (vidsrc / 2embed use
   // the native Fullscreen API which would otherwise fullscreen the entire app).
@@ -921,29 +915,7 @@ export default function MoviePage({
               </div>
             )}
             <div className="detail-actions">
-              {copyrightNotice ? (
-                <div
-                  role="alert"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "11px 18px",
-                    borderRadius: "var(--radius, 8px)",
-                    background: "rgba(229, 9, 20, 0.16)",
-                    border: "1px solid rgba(229, 9, 20, 0.45)",
-                    color: "#ffb4b8",
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    lineHeight: 1.4,
-                    maxWidth: 520,
-                    cursor: "not-allowed",
-                  }}
-                >
-                  <RatingLockIcon size={16} />
-                  <span>{copyrightNotice}</span>
-                </div>
-              ) : isUnreleased ? (
+              {isUnreleased ? (
                 <button
                   className="btn btn-primary btn-restricted"
                   disabled
@@ -1032,7 +1004,6 @@ export default function MoviePage({
       {playing &&
         !restricted &&
         !isUnreleased &&
-        !copyrightNotice &&
         !discordGate.isMember && (
           <div className="section">
             <DiscordGate
@@ -1047,7 +1018,6 @@ export default function MoviePage({
       {playing &&
         !restricted &&
         !isUnreleased &&
-        !copyrightNotice &&
         discordGate.isMember && (
         <div className="section">
           <div

@@ -61,6 +61,7 @@ const LibraryPage = lazy(() => import("./pages/LibraryPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const OfficialPage = lazy(() => import("./pages/OfficialPage"));
 import {
   checkForUpdatesWithFallback,
   DEFAULT_UPDATE_SOURCE,
@@ -91,6 +92,12 @@ export default function App() {
       typeof window !== "undefined" &&
       /^\/admin\/?$/.test(window.location.pathname),
   );
+  const [isOfficialRoute, setIsOfficialRoute] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      /^\/official\/?$/.test(window.location.pathname),
+  );
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const userRef = useRef(null);
   const firebaseUserRef = useRef(null);
   const discordUserRef = useRef(null);
@@ -149,10 +156,11 @@ export default function App() {
   const [watchingEpisode, setWatchingEpisode] = useState(null);
   const watchStartRef = useRef(null);
 
-  // ── Track secret /admin route on browser navigation ─────────────────────────
+  // ── Track /admin and /official routes on browser navigation ────────────────
   useEffect(() => {
     const onPopState = () => {
       setIsAdminRoute(/^\/admin\/?$/.test(window.location.pathname));
+      setIsOfficialRoute(/^\/official\/?$/.test(window.location.pathname));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -1385,6 +1393,44 @@ export default function App() {
               window.history.pushState({}, "", "/");
               setIsAdminRoute(false);
             }}
+            onOpenOfficial={() => {
+              window.history.pushState({}, "", "/official");
+              setIsAdminRoute(false);
+              setIsOfficialRoute(true);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
+  // Public /official route: accessible to all visitors without auth gate; admin management gated inside
+  if (isOfficialRoute) {
+    return (
+      <ErrorBoundary>
+        <Suspense
+          fallback={
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                background: "#070709",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <div className="spinner" />
+            </div>
+          }
+        >
+          <OfficialPage
+            user={user}
+            authReady={authReady}
+            onVisitApp={() => {
+              window.history.pushState({}, "", "/");
+              setIsOfficialRoute(false);
+            }}
           />
         </Suspense>
       </ErrorBoundary>
@@ -1427,6 +1473,10 @@ export default function App() {
         required
         user={null}
         initialError={authError}
+        onOpenOfficial={() => {
+          window.history.pushState({}, "", "/official");
+          setIsOfficialRoute(true);
+        }}
         onAuthSuccess={(u) => {
           if (u?.provider === "discord") {
             discordUserRef.current = u;
@@ -1455,6 +1505,13 @@ export default function App() {
     <ErrorBoundary>
       {hasCustomTitlebar && <WindowTitlebar />}
       <div>
+        {mobileSidebarOpen && (
+          <div
+            className="sidebar-backdrop"
+            onClick={() => setMobileSidebarOpen(false)}
+            aria-hidden="true"
+          />
+        )}
         <Sidebar
           page={page}
           onNavigate={navigate}
@@ -1468,157 +1525,123 @@ export default function App() {
           onShowShortcuts={() => setShowShortcuts(true)}
           user={user}
           onOpenAuth={() => setShowAuth(true)}
+          onOpenOfficial={() => {
+            window.history.pushState({}, "", "/official");
+            setIsOfficialRoute(true);
+          }}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
         <div className="main">
           {/* Prominent KinoDrift Brand Header Bar */}
-          <header
-            style={{
-              position: "sticky",
-              top: 0,
-              zIndex: 80,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 16,
-              padding: "12px 28px",
-              background:
-                "linear-gradient(180deg, rgba(10, 11, 16, 0.96) 0%, rgba(10, 11, 16, 0.86) 100%)",
-              backdropFilter: "blur(14px)",
-              borderBottom: "1px solid rgba(255,255,255,0.08)",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => navigate("home")}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                padding: 0,
-                textAlign: "left",
-              }}
-            >
-              <div
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 14,
-                  overflow: "hidden",
-                  flexShrink: 0,
-                }}
+          <header className="kd-header">
+            <div className="kd-header-left">
+              <button
+                type="button"
+                className="kd-menu-btn"
+                onClick={() => setMobileSidebarOpen((v) => !v)}
+                aria-label={mobileSidebarOpen ? "Close menu" : "Open menu"}
+                aria-expanded={mobileSidebarOpen}
               >
-                <KinoDriftLogo style={{ borderRadius: 14 }} />
-              </div>
-              <div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-display, 'Bebas Neue', sans-serif)",
-                    fontSize: 34,
-                    letterSpacing: 3,
-                    lineHeight: 0.95,
-                    color: "#ffffff",
-                  }}
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
                 >
-                  KINODRIFT
-                </div>
-                <div
-                  style={{
-                    fontSize: 11.5,
-                    letterSpacing: 1.4,
-                    textTransform: "uppercase",
-                    color: "rgba(255,255,255,0.58)",
-                    marginTop: 2,
-                  }}
-                >
-                  Movies • Series • Anime
-                </div>
-              </div>
-            </button>
+                  {mobileSidebarOpen ? (
+                    <>
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </>
+                  ) : (
+                    <>
+                      <line x1="3" y1="6" x2="21" y2="6" />
+                      <line x1="3" y1="12" x2="21" y2="12" />
+                      <line x1="3" y1="18" x2="21" y2="18" />
+                    </>
+                  )}
+                </svg>
+              </button>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => navigate("home")}
+                className="kd-brand-btn"
+              >
+                <div className="kd-brand-logo">
+                  <KinoDriftLogo style={{ borderRadius: 12 }} />
+                </div>
+                <div className="kd-brand-text">
+                  <div className="kd-brand-title">KINODRIFT</div>
+                  <div className="kd-brand-sub">Movies • Series • Anime</div>
+                </div>
+              </button>
+            </div>
+
+            <div className="kd-header-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  window.history.pushState({}, "", "/official");
+                  setIsOfficialRoute(true);
+                }}
+                className="kd-header-btn"
+                aria-label="Official Information"
+                title="Official Information"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span className="kd-header-btn-label">Official Info</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowSearch(true)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "9px 16px",
-                  borderRadius: 999,
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  background: "rgba(255,255,255,0.06)",
-                  color: "rgba(255,255,255,0.85)",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
+                className="kd-header-btn"
+                aria-label="Search"
+                title="Search"
               >
                 <span style={{ width: 16, height: 16, display: "inline-flex" }}>
                   <SearchIcon />
                 </span>
-                <span>Search</span>
+                <span className="kd-header-btn-label">Search</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowAuth(true)}
                 title={user.displayName || user.email || "Account"}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  padding: "5px 14px 5px 6px",
-                  borderRadius: 999,
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  background: "rgba(255,255,255,0.07)",
-                  color: "#fff",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                aria-label={user.displayName || user.email || "Account"}
+                className="kd-account-btn"
               >
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt=""
                     referrerPolicy="no-referrer"
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: "50%",
-                      objectFit: "cover",
-                    }}
+                    className="kd-account-avatar"
                   />
                 ) : (
-                  <span
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: "50%",
-                      background: "linear-gradient(135deg, #00d2ff, #ff6b35)",
-                      color: "#0b0d12",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
+                  <span className="kd-account-fallback">
                     {(user.displayName || user.email || "K")[0].toUpperCase()}
                   </span>
                 )}
-                <span
-                  style={{
-                    maxWidth: 140,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <span className="kd-account-name">
                   {user.displayName || user.email?.split("@")[0] || "Account"}
                 </span>
               </button>
@@ -2058,6 +2081,10 @@ export default function App() {
           <AuthModal
             user={user}
             onClose={() => setShowAuth(false)}
+            onOpenOfficial={() => {
+              window.history.pushState({}, "", "/official");
+              setIsOfficialRoute(true);
+            }}
             onAuthSuccess={(u) => {
               if (u?.provider === "discord") {
                 discordUserRef.current = u;

@@ -4060,3 +4060,359 @@ html[data-win-titlebar][data-maximized] .main {
 .episode-check-item:hover {
     color: var(--text) !important;
 }
+
+/* ── Main Header Bar (Desktop + Mobile) ──────────────────────────────────── */
+.kd-header {
+    position: sticky;
+    top: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 28px;
+    background: linear-gradient(
+        180deg,
+        rgba(10, 11, 16, 0.96) 0%,
+        rgba(10, 11, 16, 0.88) 100%
+    );
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    width: 100%;
+    max-width: 100%;
+}
+
+.kd-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.kd-menu-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.kd-brand-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    text-align: left;
+    min-width: 0;
+}
+
+.kd-brand-logo {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.kd-brand-text {
+    min-width: 0;
+}
+
+.kd-brand-title {
+    font-family: var(--font-display, "Bebas Neue", sans-serif);
+    font-size: 32px;
+    letter-spacing: 3px;
+    line-height: 0.95;
+    color: #ffffff;
+    white-space: nowrap;
+}
+
+.kd-brand-sub {
+    font-size: 11px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.58);
+    margin-top: 2px;
+    white-space: nowrap;
+}
+
+.kd-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.kd-header-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.9);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.kd-account-btn {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 14px 5px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.07);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.kd-account-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.kd-account-fallback {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #00d2ff, #ff6b35);
+    color: #0b0d12;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.kd-account-name {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidebar-backdrop {
+    display: none;
+}
+
+/* ── Mobile Layout (<= 768px) ────────────────────────────────────────────── */
+@media (max-width: 768px) {
+    .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.22s ease;
+        z-index: 300;
+        width: 76px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+    }
+
+    .sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 250;
+        background: rgba(0, 0, 0, 0.62);
+        backdrop-filter: blur(2px);
+    }
+
+    .sidebar-btn .tooltip {
+        display: none;
+    }
+
+    .main {
+        margin-left: 0;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .kd-menu-btn {
+        display: inline-flex;
+    }
+
+    .kd-header {
+        padding: 10px 12px;
+        gap: 8px;
+    }
+
+    .kd-header-left {
+        gap: 9px;
+    }
+
+    .kd-brand-btn {
+        gap: 8px;
+    }
+
+    .kd-brand-logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+    }
+
+    .kd-brand-title {
+        font-size: 23px;
+        letter-spacing: 1.8px;
+    }
+
+    .kd-brand-sub {
+        display: none;
+    }
+
+    .kd-header-actions {
+        gap: 6px;
+    }
+
+    .kd-header-btn {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border-radius: 50%;
+    }
+
+    .kd-header-btn-label {
+        display: none;
+    }
+
+    .kd-account-btn {
+        padding: 3px;
+        border-radius: 50%;
+    }
+
+    .kd-account-name {
+        display: none;
+    }
+
+    .kd-account-avatar,
+    .kd-account-fallback {
+        width: 30px;
+        height: 30px;
+    }
+
+    .hero {
+        height: 410px;
+    }
+
+    .hero-gradient {
+        background:
+            linear-gradient(
+                to top,
+                var(--bg) 0%,
+                color-mix(in srgb, var(--bg) 82%, transparent) 38%,
+                color-mix(in srgb, var(--bg) 35%, transparent) 72%,
+                transparent 100%
+            );
+    }
+
+    .hero-content {
+        padding: 20px 16px 24px;
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .hero-title {
+        font-size: clamp(2.1rem, 10vw, 3.1rem);
+        margin-bottom: 10px;
+    }
+
+    .hero-meta {
+        gap: 12px;
+        margin-bottom: 12px;
+    }
+
+    .hero-overview {
+        font-size: 13.5px;
+        line-height: 1.5;
+        margin-bottom: 16px;
+        -webkit-line-clamp: 3;
+    }
+
+    .hero-actions {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .hero-actions .btn {
+        padding: 10px 18px;
+        font-size: 13.5px;
+        white-space: nowrap;
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .section {
+        padding: 14px 16px;
+    }
+
+    .section-title {
+        font-size: 22px;
+        margin-bottom: 12px;
+    }
+
+    .cards-grid {
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        gap: 10px;
+    }
+
+    .detail-hero {
+        min-height: 280px;
+    }
+
+    .detail-content {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 18px;
+        padding: 20px 16px;
+    }
+
+    .detail-poster {
+        width: 132px;
+    }
+
+    .detail-title {
+        font-size: clamp(1.9rem, 9vw, 2.7rem);
+        margin-bottom: 10px;
+    }
+
+    .detail-actions {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 390px) {
+    .kd-brand-title {
+        font-size: 20px;
+        letter-spacing: 1.2px;
+    }
+
+    .kd-header {
+        padding: 9px 10px;
+    }
+}
+

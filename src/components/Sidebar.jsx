@@ -29,6 +29,9 @@ export default function Sidebar({
   onShowShortcuts,
   user,
   onOpenAuth,
+  onOpenOfficial,
+  mobileOpen = false,
+  onCloseMobile,
 }) {
   const [dragOver, setDragOver] = useState(null);
   const dragItem = useRef(null);
@@ -104,11 +107,16 @@ export default function Sidebar({
     setTooltip(null);
   };
 
+  const wrapMobile = (fn) => () => {
+    onCloseMobile?.();
+    fn?.();
+  };
+
   return (
-    <div className="sidebar">
+    <div className={`sidebar${mobileOpen ? " mobile-open" : ""}`}>
       <div
         className="sidebar-logo"
-        onClick={() => onNavigate("home")}
+        onClick={wrapMobile(() => onNavigate("home"))}
         title="KinoDrift"
         style={{ position: "relative" }}
       >
@@ -117,25 +125,25 @@ export default function Sidebar({
       </div>
 
       {canGoBack && (
-        <SideBtn onClick={onBack} icon={<BackIcon />} label="Back (Ctrl+Z)" />
+        <SideBtn onClick={wrapMobile(onBack)} icon={<BackIcon />} label="Back (Ctrl+Z)" />
       )}
 
-      <SideBtn onClick={onSearch} icon={<SearchIcon />} label="Search  (⌘F)" />
+      <SideBtn onClick={wrapMobile(onSearch)} icon={<SearchIcon />} label="Search  (⌘F)" />
       <SideBtn
         active={page === "home"}
-        onClick={() => onNavigate("home")}
+        onClick={wrapMobile(() => onNavigate("home"))}
         icon={<HomeIcon />}
         label="Home"
       />
       <SideBtn
         active={page === "history"}
-        onClick={() => onNavigate("history")}
+        onClick={wrapMobile(() => onNavigate("history"))}
         icon={<HistoryIcon />}
         label="Library & History"
       />
       <SideBtn
         active={page === "downloads"}
-        onClick={() => onNavigate("downloads")}
+        onClick={wrapMobile(() => onNavigate("downloads"))}
         icon={<DownloadsQueueIcon />}
         label="Downloads"
         badge={activeDownloads > 0 ? activeDownloads : null}
@@ -157,9 +165,9 @@ export default function Sidebar({
               onDragEnter={(e) => handleDragEnter(e, index)}
               onDragOver={handleDragOver}
               onDrop={(e) => handleDrop(e, index)}
-              onClick={() =>
-                onNavigate(item.media_type === "tv" ? "tv" : "movie", item)
-              }
+              onClick={wrapMobile(() =>
+                onNavigate(item.media_type === "tv" ? "tv" : "movie", item),
+              )}
               onContextMenu={(e) => handleContextMenu(e, item)}
               onMouseEnter={(e) => handleMouseEnter(e, title)}
               onMouseLeave={handleMouseLeave}
@@ -223,7 +231,7 @@ export default function Sidebar({
       <div className="sidebar-bottom">
         <button
           className="sidebar-btn"
-          onClick={onOpenAuth}
+          onClick={wrapMobile(onOpenAuth)}
           title={user ? user.displayName || user.email || "Account" : "Sign In / Sign Up"}
           style={{ position: "relative", padding: user ? 0 : undefined }}
         >
@@ -266,14 +274,25 @@ export default function Sidebar({
             {user ? user.displayName || user.email || "Account" : "Sign In / Sign Up"}
           </span>
         </button>
+        {onOpenOfficial && (
+          <SideBtn
+            onClick={wrapMobile(onOpenOfficial)}
+            icon={
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            }
+            label="KinoDrift Official"
+          />
+        )}
         <SideBtn
-          onClick={onShowShortcuts}
+          onClick={wrapMobile(onShowShortcuts)}
           icon={<HelpIcon />}
           label="Help & Shortcuts (?)"
         />
         <SideBtn
           active={page === "settings"}
-          onClick={() => onNavigate("settings")}
+          onClick={wrapMobile(() => onNavigate("settings"))}
           icon={<SettingsIcon />}
           label="Settings"
         />

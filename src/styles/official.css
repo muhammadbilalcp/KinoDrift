@@ -1,0 +1,1239 @@
+/* KinoDrift Official — scoped editorial dark stylesheet */
+
+.kdo-root {
+  --kdo-bg: #070709;
+  --kdo-surface: #0e0e11;
+  --kdo-surface-2: #141418;
+  --kdo-surface-3: #1b1b21;
+  --kdo-border: rgba(255, 255, 255, 0.09);
+  --kdo-border-strong: rgba(255, 255, 255, 0.17);
+  --kdo-text: #f5f5f7;
+  --kdo-text-2: #b4b4bd;
+  --kdo-text-3: #7f7f8c;
+  --kdo-red: #e50914;
+  --kdo-red-hover: #f41621;
+  --kdo-red-soft: rgba(229, 9, 20, 0.11);
+  --kdo-container: 1160px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--kdo-bg);
+  color: var(--kdo-text);
+  font-family: var(--font-body, "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kdo-root {
+    scroll-behavior: auto;
+  }
+  .kdo-root *,
+  .kdo-root *::before,
+  .kdo-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.kdo-root *,
+.kdo-root *::before,
+.kdo-root *::after {
+  box-sizing: border-box;
+}
+
+.kdo-root h1,
+.kdo-root h2,
+.kdo-root h3 {
+  text-wrap: balance;
+}
+
+.kdo-root a {
+  color: inherit;
+}
+
+.kdo-root :focus-visible {
+  outline: 2px solid var(--kdo-red);
+  outline-offset: 2px;
+}
+
+/* ── Sticky Top Header (3-zone, <= 68px) ─────────────────────────────────── */
+.kdo-header {
+  position: sticky;
+  top: 0;
+  z-index: 120;
+  background: rgba(7, 7, 9, 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--kdo-border);
+}
+
+.kdo-header-inner {
+  max-width: var(--kdo-container);
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.kdo-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--kdo-text);
+  cursor: pointer;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.kdo-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.kdo-brand-wordmark {
+  font-family: var(--font-display, "Bebas Neue", sans-serif);
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kdo-nav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.kdo-nav-link {
+  background: transparent;
+  border: none;
+  padding: 6px 0;
+  color: var(--kdo-text-2);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.18s ease;
+  text-decoration: none;
+}
+
+.kdo-nav-link:hover {
+  color: var(--kdo-text);
+}
+
+.kdo-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.kdo-mobile-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  background: transparent;
+  border: 1px solid var(--kdo-border-strong);
+  border-radius: 6px;
+  color: var(--kdo-text);
+  cursor: pointer;
+}
+
+.kdo-mobile-drawer {
+  display: none;
+  border-top: 1px solid var(--kdo-border);
+  background: #0a0a0d;
+  padding: 16px 24px 20px;
+}
+
+.kdo-mobile-drawer.open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kdo-mobile-drawer-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--kdo-border);
+  padding: 12px 0;
+  color: var(--kdo-text-2);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.kdo-mobile-drawer-link:last-of-type {
+  border-bottom: none;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.kdo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  border: 1px solid transparent;
+}
+
+.kdo-btn-sm {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.kdo-btn-primary {
+  background: var(--kdo-red);
+  color: #ffffff;
+  border-color: var(--kdo-red);
+}
+
+.kdo-btn-primary:hover {
+  background: var(--kdo-red-hover);
+  border-color: var(--kdo-red-hover);
+}
+
+.kdo-btn-secondary {
+  background: transparent;
+  color: var(--kdo-text);
+  border-color: var(--kdo-border-strong);
+}
+
+.kdo-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.kdo-btn-ghost {
+  background: transparent;
+  color: var(--kdo-text-2);
+  border-color: transparent;
+  padding: 0 10px;
+}
+
+.kdo-btn-ghost:hover {
+  color: var(--kdo-text);
+}
+
+.kdo-btn-danger {
+  background: transparent;
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.kdo-btn-danger:hover {
+  background: rgba(248, 113, 113, 0.1);
+}
+
+.kdo-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── Shared Section Layout ───────────────────────────────────────────────── */
+.kdo-container {
+  max-width: var(--kdo-container);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.kdo-section {
+  padding: 96px 0;
+  border-bottom: 1px solid var(--kdo-border);
+  scroll-margin-top: 64px;
+}
+
+.kdo-section-alt {
+  background: var(--kdo-surface);
+}
+
+.kdo-eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--kdo-red);
+  margin-bottom: 14px;
+  display: block;
+}
+
+.kdo-section-title {
+  font-family: var(--font-display, "Bebas Neue", sans-serif);
+  font-size: clamp(2.15rem, 3.6vw, 3.25rem);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  line-height: 1.02;
+  color: var(--kdo-text);
+  margin: 0 0 20px;
+}
+
+.kdo-prose {
+  max-width: 65ch;
+  color: var(--kdo-text-2);
+  font-size: 16.5px;
+  line-height: 1.75;
+}
+
+.kdo-prose p + p {
+  margin-top: 16px;
+}
+
+.kdo-section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 44px;
+  flex-wrap: wrap;
+}
+
+/* ── Hero Section ────────────────────────────────────────────────────────── */
+.kdo-hero {
+  padding: 96px 0 88px;
+  border-bottom: 1px solid var(--kdo-border);
+  background:
+    radial-gradient(circle at 82% 18%, rgba(229, 9, 20, 0.09), transparent 44%),
+    var(--kdo-bg);
+}
+
+.kdo-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: 56px;
+  align-items: end;
+}
+
+.kdo-hero-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--kdo-red);
+  margin-bottom: 18px;
+  display: block;
+}
+
+.kdo-hero-title {
+  font-family: var(--font-display, "Bebas Neue", sans-serif);
+  font-size: clamp(3.3rem, 7vw, 5.75rem);
+  font-weight: 400;
+  letter-spacing: 0.025em;
+  line-height: 0.94;
+  color: var(--kdo-text);
+  margin: 0 0 24px;
+}
+
+.kdo-hero-subtitle {
+  max-width: 58ch;
+  font-size: 17.5px;
+  line-height: 1.7;
+  color: var(--kdo-text-2);
+  margin: 0 0 34px;
+}
+
+.kdo-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.kdo-hero-meta {
+  border-top: 1px solid var(--kdo-border-strong);
+  padding-top: 20px;
+}
+
+.kdo-hero-meta-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kdo-text-3);
+  margin-bottom: 8px;
+  display: block;
+}
+
+.kdo-hero-meta-domain {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--kdo-text);
+  word-break: break-all;
+  margin-bottom: 10px;
+  display: block;
+  text-decoration: none;
+}
+
+.kdo-hero-meta-domain:hover {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.kdo-hero-meta-note {
+  font-size: 13.5px;
+  color: var(--kdo-text-3);
+  line-height: 1.55;
+}
+
+/* ── About Us ────────────────────────────────────────────────────────────── */
+.kdo-about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 64px;
+  align-items: start;
+}
+
+.kdo-mv-stack {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--kdo-border);
+}
+
+.kdo-mv-item {
+  padding: 28px 0;
+  border-bottom: 1px solid var(--kdo-border);
+}
+
+.kdo-mv-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--kdo-text);
+  margin-bottom: 10px;
+}
+
+.kdo-mv-body {
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: var(--kdo-text-2);
+}
+
+/* ── Commitment (editorial numbered rows) ────────────────────────────────── */
+.kdo-numbered-list {
+  border-top: 1px solid var(--kdo-border);
+  margin-top: 32px;
+}
+
+.kdo-numbered-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 20px;
+  align-items: baseline;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--kdo-border);
+}
+
+.kdo-row-index {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--kdo-red);
+}
+
+.kdo-row-text {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--kdo-text);
+  line-height: 1.45;
+}
+
+/* ── Brand Protection ────────────────────────────────────────────────────── */
+.kdo-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 56px;
+  align-items: start;
+}
+
+.kdo-clean-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--kdo-border);
+}
+
+.kdo-clean-list li {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--kdo-border);
+  color: var(--kdo-text);
+  font-size: 15.5px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.kdo-clean-list li::before {
+  content: "";
+  width: 6px;
+  height: 1px;
+  background: var(--kdo-red);
+  flex-shrink: 0;
+  transform: translateY(-4px);
+}
+
+/* ── Domain Verification & History ───────────────────────────────────────── */
+.kdo-domain-panel {
+  border: 1px solid var(--kdo-border-strong);
+  background: var(--kdo-surface-2);
+  padding: 28px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin: 28px 0 40px;
+}
+
+.kdo-domain-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--kdo-text-3);
+  margin-bottom: 6px;
+}
+
+.kdo-domain-url {
+  font-size: clamp(1.15rem, 2.3vw, 1.65rem);
+  font-weight: 600;
+  color: var(--kdo-text);
+  letter-spacing: -0.01em;
+  word-break: break-all;
+}
+
+.kdo-alerts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--kdo-border);
+  margin-bottom: 52px;
+}
+
+.kdo-alert-cell {
+  padding: 22px 24px 22px 0;
+  border-bottom: 1px solid var(--kdo-border);
+  font-size: 15px;
+  color: var(--kdo-text-2);
+  font-weight: 500;
+}
+
+.kdo-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-top: 1px solid var(--kdo-border-strong);
+}
+
+.kdo-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+  font-size: 14.5px;
+}
+
+.kdo-table th {
+  text-align: left;
+  padding: 14px 16px 14px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--kdo-text-3);
+  border-bottom: 1px solid var(--kdo-border);
+}
+
+.kdo-table td {
+  padding: 16px 16px 16px 0;
+  border-bottom: 1px solid var(--kdo-border);
+  color: var(--kdo-text-2);
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+
+.kdo-table td strong {
+  color: var(--kdo-text);
+  font-weight: 500;
+}
+
+.kdo-status-current {
+  color: #f5f5f7;
+  font-weight: 600;
+}
+
+.kdo-status-current::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--kdo-red);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+/* ── Announcements ───────────────────────────────────────────────────────── */
+.kdo-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--kdo-border);
+  padding-bottom: 14px;
+}
+
+.kdo-filter-btn {
+  background: transparent;
+  border: none;
+  padding: 6px 12px;
+  color: var(--kdo-text-3);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.kdo-filter-btn:hover {
+  color: var(--kdo-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.kdo-filter-btn.active {
+  color: var(--kdo-text);
+  background: var(--kdo-red-soft);
+}
+
+.kdo-announcement-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.kdo-announcement-card {
+  border: 1px solid var(--kdo-border);
+  background: var(--kdo-surface);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.18s ease;
+}
+
+.kdo-announcement-card:hover {
+  border-color: var(--kdo-border-strong);
+}
+
+.kdo-meta-line {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--kdo-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.kdo-meta-line span + span::before {
+  content: "·";
+  margin: 0 8px;
+  color: var(--kdo-text-3);
+}
+
+.kdo-announcement-cat {
+  color: var(--kdo-red);
+}
+
+.kdo-announcement-title {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--kdo-text);
+  margin: 0;
+}
+
+.kdo-announcement-body {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--kdo-text-2);
+  white-space: pre-line;
+  margin: 0;
+}
+
+.kdo-empty-state {
+  border: 1px dashed var(--kdo-border-strong);
+  padding: 40px 28px;
+  color: var(--kdo-text-2);
+  font-size: 15px;
+}
+
+/* ── Community ───────────────────────────────────────────────────────────── */
+.kdo-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 36px;
+}
+
+.kdo-channel-card {
+  border: 1px solid var(--kdo-border);
+  background: var(--kdo-bg);
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.kdo-channel-name {
+  font-family: var(--font-display, "Bebas Neue", sans-serif);
+  font-size: 28px;
+  letter-spacing: 0.05em;
+  color: var(--kdo-text);
+  margin: 0 0 10px;
+}
+
+.kdo-channel-desc {
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--kdo-text-2);
+  margin: 0;
+}
+
+.kdo-channel-unconfigured {
+  font-size: 13px;
+  color: var(--kdo-text-3);
+}
+
+/* ── Contact & Report Form ───────────────────────────────────────────────── */
+.kdo-form-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--kdo-border);
+  margin-bottom: 24px;
+}
+
+.kdo-form-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 12px 18px 12px 0;
+  margin-right: 12px;
+  color: var(--kdo-text-3);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.kdo-form-tab.active {
+  color: var(--kdo-text);
+  border-bottom-color: var(--kdo-red);
+}
+
+.kdo-form {
+  display: grid;
+  gap: 18px;
+  background: var(--kdo-surface);
+  border: 1px solid var(--kdo-border);
+  padding: 32px;
+}
+
+.kdo-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kdo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.kdo-field label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kdo-text-2);
+}
+
+.kdo-input,
+.kdo-select,
+.kdo-textarea {
+  width: 100%;
+  background: #0a0a0d;
+  border: 1px solid var(--kdo-border-strong);
+  border-radius: 4px;
+  color: var(--kdo-text);
+  font-family: inherit;
+  font-size: 15px;
+  padding: 11px 13px;
+  transition: border-color 0.15s ease;
+}
+
+.kdo-input:focus,
+.kdo-select:focus,
+.kdo-textarea:focus {
+  outline: none;
+  border-color: var(--kdo-red);
+}
+
+.kdo-textarea {
+  min-height: 132px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.kdo-feedback {
+  padding: 13px 16px;
+  border: 1px solid var(--kdo-border-strong);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.kdo-feedback-error {
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(248, 113, 113, 0.08);
+  color: #fca5a5;
+}
+
+.kdo-feedback-success {
+  border-color: rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.08);
+  color: #bbf7d0;
+}
+
+.kdo-contact-direct {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--kdo-border);
+  font-size: 14.5px;
+  color: var(--kdo-text-2);
+}
+
+.kdo-contact-direct strong {
+  color: var(--kdo-text);
+  font-weight: 500;
+}
+
+/* ── Policies ────────────────────────────────────────────────────────────── */
+.kdo-policy-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 48px;
+  margin-top: 32px;
+  align-items: start;
+}
+
+.kdo-policy-nav {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--kdo-border);
+}
+
+.kdo-policy-btn {
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--kdo-border);
+  padding: 14px 4px;
+  color: var(--kdo-text-2);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.kdo-policy-btn:hover {
+  color: var(--kdo-text);
+}
+
+.kdo-policy-btn.active {
+  color: var(--kdo-red);
+}
+
+.kdo-policy-panel {
+  max-width: 66ch;
+}
+
+.kdo-policy-heading {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--kdo-text);
+  margin: 0 0 16px;
+}
+
+.kdo-policy-panel p {
+  font-size: 15.5px;
+  line-height: 1.75;
+  color: var(--kdo-text-2);
+  margin: 0 0 14px;
+}
+
+/* ── FAQ Accordion ───────────────────────────────────────────────────────── */
+.kdo-faq-list {
+  border-top: 1px solid var(--kdo-border);
+  margin-top: 28px;
+  max-width: 820px;
+}
+
+.kdo-faq-item {
+  border-bottom: 1px solid var(--kdo-border);
+}
+
+.kdo-faq-q {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 22px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  text-align: left;
+  color: var(--kdo-text);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.kdo-faq-q:hover {
+  color: #ffffff;
+}
+
+.kdo-faq-sign {
+  color: var(--kdo-red);
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 400;
+  flex-shrink: 0;
+}
+
+.kdo-faq-a {
+  padding: 0 0 22px;
+  color: var(--kdo-text-2);
+  font-size: 15.5px;
+  line-height: 1.7;
+  max-width: 66ch;
+}
+
+/* ── Final CTA Section ───────────────────────────────────────────────────── */
+.kdo-final {
+  padding: 104px 0;
+  background:
+    radial-gradient(circle at 50% 100%, rgba(229, 9, 20, 0.08), transparent 55%),
+    var(--kdo-surface);
+  border-bottom: 1px solid var(--kdo-border);
+  text-align: left;
+}
+
+.kdo-final-title {
+  font-family: var(--font-display, "Bebas Neue", sans-serif);
+  font-size: clamp(2.6rem, 5.2vw, 4.4rem);
+  font-weight: 400;
+  letter-spacing: 0.025em;
+  line-height: 0.98;
+  color: var(--kdo-text);
+  margin: 0 0 20px;
+}
+
+.kdo-final-copy {
+  max-width: 56ch;
+  color: var(--kdo-text-2);
+  font-size: 17px;
+  line-height: 1.7;
+  margin-bottom: 32px;
+}
+
+.kdo-final-copy p + p {
+  margin-top: 10px;
+}
+
+/* ── Footer ──────────────────────────────────────────────────────────────── */
+.kdo-footer {
+  padding: 40px 0;
+  background: var(--kdo-bg);
+}
+
+.kdo-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--kdo-text-3);
+}
+
+.kdo-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.kdo-footer-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--kdo-text-3);
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.kdo-footer-link:hover {
+  color: var(--kdo-text);
+}
+
+/* ── Admin Management Drawer/Modal ───────────────────────────────────────── */
+.kdo-admin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.kdo-admin-panel {
+  width: min(760px, 100vw);
+  height: 100%;
+  background: #0c0c0f;
+  border-left: 1px solid var(--kdo-border-strong);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.kdo-admin-head {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--kdo-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.kdo-admin-title {
+  font-family: var(--font-display, "Bebas Neue", sans-serif);
+  font-size: 26px;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+.kdo-admin-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--kdo-border);
+  overflow-x: auto;
+}
+
+.kdo-admin-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 13px 16px 12px 0;
+  margin-right: 12px;
+  color: var(--kdo-text-3);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kdo-admin-tab.active {
+  color: var(--kdo-text);
+  border-bottom-color: var(--kdo-red);
+}
+
+.kdo-admin-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.kdo-admin-card {
+  border: 1px solid var(--kdo-border);
+  background: #121216;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kdo-admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.kdo-admin-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kdo-admin-divider {
+  border: none;
+  border-top: 1px solid var(--kdo-border);
+  margin: 4px 0;
+}
+
+/* ── Toast ───────────────────────────────────────────────────────────────── */
+.kdo-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  background: #19191f;
+  border: 1px solid var(--kdo-border-strong);
+  color: var(--kdo-text);
+  padding: 11px 18px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  font-weight: 500;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+@media (max-width: 960px) {
+  .kdo-nav {
+    display: none;
+  }
+
+  .kdo-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .kdo-hero-grid,
+  .kdo-about-grid,
+  .kdo-split-grid,
+  .kdo-policy-layout {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+
+  .kdo-alerts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kdo-announcement-grid,
+  .kdo-channel-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kdo-policy-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 16px;
+    border-top: none;
+    border-bottom: 1px solid var(--kdo-border);
+  }
+
+  .kdo-policy-btn {
+    border-bottom: none;
+    white-space: nowrap;
+    padding: 12px 2px;
+  }
+}
+
+@media (max-width: 640px) {
+  .kdo-header-inner {
+    height: 58px;
+    padding: 0 16px;
+  }
+
+  .kdo-header-actions .kdo-btn-primary {
+    display: none;
+  }
+
+  .kdo-container {
+    padding: 0 16px;
+  }
+
+  .kdo-hero {
+    padding: 64px 0 56px;
+  }
+
+  .kdo-section {
+    padding: 64px 0;
+  }
+
+  .kdo-final {
+    padding: 72px 0;
+  }
+
+  .kdo-alerts-grid,
+  .kdo-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .kdo-form {
+    padding: 22px 18px;
+  }
+
+  .kdo-domain-panel {
+    padding: 22px 18px;
+  }
+
+  .kdo-numbered-row {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .kdo-row-text {
+    font-size: 16.5px;
+  }
+}

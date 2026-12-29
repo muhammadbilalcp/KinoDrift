@@ -53,6 +53,7 @@ export default function AuthModal({
   onSignOut,
   required = false,
   initialError = null,
+  onOpenOfficial,
 }) {
   const [mode, setMode] = useState("signup"); // default to Sign Up for new visitors
   const [displayName, setDisplayName] = useState("");
@@ -233,6 +234,16 @@ export default function AuthModal({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleOpenOfficial = () => {
+    onClose?.();
+    if (onOpenOfficial) {
+      onOpenOfficial();
+      return;
+    }
+    window.history.pushState({}, "", "/official");
+    window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
   return (
@@ -419,6 +430,39 @@ export default function AuthModal({
                 {error}
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={handleOpenOfficial}
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                padding: "11px 16px",
+                borderRadius: 10,
+                border: "1px solid rgba(255,255,255,0.14)",
+                background: "rgba(255,255,255,0.05)",
+                color: "#f5f5f7",
+                fontSize: 13.5,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              Official Information
+            </button>
 
             <button
               onClick={handleSignOut}
@@ -751,6 +795,46 @@ export default function AuthModal({
                   </button>
                 </span>
               )}
+            </div>
+            <div
+              style={{
+                marginTop: 16,
+                paddingTop: 14,
+                borderTop: "1px solid rgba(255,255,255,0.1)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={handleOpenOfficial}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  padding: "10px 14px",
+                  borderRadius: 10,
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  background: "rgba(255,255,255,0.04)",
+                  color: "rgba(255,255,255,0.9)",
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                Official Information
+              </button>
             </div>
           </div>
         )}

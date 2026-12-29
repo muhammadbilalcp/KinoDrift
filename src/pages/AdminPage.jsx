@@ -73,7 +73,7 @@ function formatWatchItemLabel(item) {
   return title;
 }
 
-export default function AdminPage({ user, onExitAdmin }) {
+export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -456,6 +456,20 @@ export default function AdminPage({ user, onExitAdmin }) {
           >
             {loading ? "Refreshing…" : "Refresh Users"}
           </button>
+          {onOpenOfficial && (
+            <button
+              type="button"
+              onClick={onOpenOfficial}
+              className="btn btn-ghost"
+              style={{
+                padding: "9px 16px",
+                border: "1px solid rgba(255,255,255,0.12)",
+                fontSize: 13,
+              }}
+            >
+              Official Page
+            </button>
+          )}
           <button
             type="button"
             onClick={onExitAdmin}
