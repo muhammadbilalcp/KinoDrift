@@ -1,39 +1,49 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { checkDiscordMembership } from "./discordAuth";
 
 /**
  * Real-time Discord server membership check.
  * Only enforced for users who signed in with Continue with Discord (enabled === true).
- * Re-verifies on mount, Play click, tab focus, and Verify Membership click.
+ * Fails closed on any error, missing token, or enabled transition until a live check returns true.
  */
 export function useDiscordMembership(enabled) {
+  const reqIdRef = useRef(0);
   const [state, setState] = useState({
     checking: Boolean(enabled),
-    isMember: !enabled,
+    isMember: false,
+    verifiedEnabled: false,
     needsReauth: false,
     error: null,
   });
 
   const verify = useCallback(async () => {
+    const reqId = (reqIdRef.current += 1);
     if (!enabled) {
       setState({
         checking: false,
-        isMember: true,
+        isMember: false,
+        verifiedEnabled: false,
         needsReauth: false,
         error: null,
       });
       return true;
     }
 
-    setState((prev) => ({ ...prev, checking: true, error: null }));
+    setState((prev) => ({
+      ...prev,
+      checking: true,
+      error: null,
+    }));
     const res = await checkDiscordMembership();
+    if (reqId !== reqIdRef.current) return false;
     setState({
       checking: false,
-      isMember: res.isMember,
+      isMember: Boolean(res.isMember),
+      verifiedEnabled: true,
       needsReauth: Boolean(res.needsReauth),
       error: res.error,
     });
-    return res.isMember;
+    return Boolean(res.isMember);
   }, [enabled]);
 
   useEffect(() => {
@@ -49,14 +59,24 @@ export function useDiscordMembership(enabled) {
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") verify();
+    }, 15000);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(interval);
     };
   }, [enabled, verify]);
 
+  // Never allow a single render frame of isMember=true when enabled=true before live verification completes
+  const isMember = enabled ? state.verifiedEnabled && state.isMember : true;
+
   return {
-    ...state,
+    checking: enabled ? state.checking || !state.verifiedEnabled : false,
+    isMember,
+    needsReauth: enabled ? state.needsReauth : false,
+    error: enabled ? state.error : null,
     verify,
   };
 }

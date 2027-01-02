@@ -1,19 +1,76 @@
-export const KinoDriftLogo = ({ style }) => (
-  <img
-    src="/kinodrift-logo.png"
-    alt="KinoDrift"
-    width="44"
-    height="44"
-    style={{
-      width: "100%",
-      height: "100%",
-      display: "block",
-      objectFit: "cover",
-      borderRadius: 10,
-      ...style,
-    }}
-  />
-);
+import { useState } from "react";
+import bundledLogo from "../assets/kinodrift-logo.png";
+
+const LOGO_FALLBACKS = [
+  bundledLogo,
+  "/apple-touch-icon.png",
+  "/kinodrift-logo.png",
+  "/icon.png",
+];
+
+export const KinoDriftLogo = ({ style }) => {
+  const [idx, setIdx] = useState(0);
+
+  if (idx >= LOGO_FALLBACKS.length) {
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        width="44"
+        height="44"
+        role="img"
+        aria-label="KinoDrift"
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "block",
+          borderRadius: 10,
+          background: "#0a0c12",
+          ...style,
+        }}
+      >
+        <defs>
+          <linearGradient id="kdFallbackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#00d2ff" />
+            <stop offset="100%" stopColor="#ff6b35" />
+          </linearGradient>
+        </defs>
+        <rect width="100" height="100" rx="18" fill="#0a0c12" />
+        <text
+          x="50"
+          y="63"
+          textAnchor="middle"
+          fontFamily="sans-serif"
+          fontWeight="800"
+          fontSize="44"
+          fill="url(#kdFallbackGrad)"
+        >
+          KD
+        </text>
+      </svg>
+    );
+  }
+
+  return (
+    <img
+      src={LOGO_FALLBACKS[idx]}
+      alt="KinoDrift"
+      width="44"
+      height="44"
+      loading="eager"
+      decoding="async"
+      onError={() => setIdx((prev) => prev + 1)}
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "block",
+        objectFit: "cover",
+        borderRadius: 10,
+        background: "#0a0c12",
+        ...style,
+      }}
+    />
+  );
+};
 
 export const StreambertLogo = KinoDriftLogo;
 

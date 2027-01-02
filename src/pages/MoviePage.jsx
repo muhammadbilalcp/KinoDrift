@@ -739,13 +739,15 @@ export default function MoviePage({
     };
   }, [playing, progressKey, watchedThreshold, playerSource, progressViaFrames]);
 
-  const handlePlay = useCallback(() => {
-    discordGate.verify();
+  const handlePlay = useCallback(async () => {
     setM3u8Url(null);
     setInterceptedSubs([]);
     setPlaying(true);
-    onHistory({ ...d, media_type: "movie" });
-  }, [d, onHistory, discordGate.verify]);
+    const allowed = enforceDiscordGate ? await discordGate.verify() : true;
+    if (allowed) {
+      onHistory({ ...d, media_type: "movie" });
+    }
+  }, [d, onHistory, enforceDiscordGate, discordGate.verify]);
 
   // Intercept fullscreen requests from embedded players (vidsrc / 2embed use
   // the native Fullscreen API which would otherwise fullscreen the entire app).

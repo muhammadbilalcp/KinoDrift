@@ -1198,7 +1198,7 @@ export default function OfficialPage({ user, authReady, onVisitApp }) {
         </div>
       </footer>
 
-      {/* Admin Management Drawer — strictly gated by isAdminUser(user) */}
+      {/* Admin Management Drawer — strictly gated by isOwnerAdmin(user) */}
       {isAdmin && adminOpen && (
         <OfficialAdminPanel
           user={user}

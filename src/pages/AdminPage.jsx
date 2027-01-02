@@ -2,12 +2,10 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { KinoDriftLogo, CloseIcon } from "../components/Icons";
 import {
   fetchAllUsers,
-  fetchScopedUsers,
   updateUserDocument,
   deleteUserDocument,
   cleanupRemovedSeedUsers,
   isOwnerAdmin,
-  SCOPED_ADMIN_SINCE_MS,
 } from "../utils/firebase";
 import { imgUrl } from "../utils/api";
 
@@ -76,6 +74,18 @@ function formatWatchItemLabel(item) {
   return title;
 }
 
+function normalizeHistoryList(raw) {
+  if (!raw) return [];
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === "object"
+      ? Object.values(raw)
+      : [];
+  return list
+    .filter((item) => item && typeof item === "object")
+    .sort((a, b) => toMillis(b.watchedAt) - toMillis(a.watchedAt));
+}
+
 export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
   const ownerAdmin = isOwnerAdmin(user);
   const [users, setUsers] = useState([]);
@@ -130,20 +140,16 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
   };
 
   const loadUsers = useCallback(async () => {
+    if (!ownerAdmin) {
+      setUsers([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      let list;
-      if (ownerAdmin) {
-        await cleanupRemovedSeedUsers();
-        list = await fetchAllUsers();
-      } else {
-        list = await fetchScopedUsers(SCOPED_ADMIN_SINCE_MS);
-        list = list.filter((u) => {
-          const created = toMillis(u.createdAtMs) || toMillis(u.createdAt);
-          return created >= SCOPED_ADMIN_SINCE_MS;
-        });
-      }
+      await cleanupRemovedSeedUsers();
+      const list = await fetchAllUsers();
       list.sort((a, b) => toMillis(b.lastLogin) - toMillis(a.lastLogin));
       setUsers(list);
     } catch (err) {
@@ -320,12 +326,10 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
         return true;
       }
       // Also allow searching by watched movie/show title!
-      if (Array.isArray(u.history)) {
-        return u.history.some((h) =>
-          (h.title || h.name || "").toLowerCase().includes(q),
-        );
-      }
-      return false;
+      const hList = normalizeHistoryList(u.history);
+      return hList.some((h) =>
+        (h.title || h.name || "").toLowerCase().includes(q),
+      );
     });
   }, [users, search]);
 
@@ -336,7 +340,7 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
     let totalSaved = 0;
     for (const u of users) {
       if (toMillis(u.lastLogin) >= dayAgo) activeToday += 1;
-      if (Array.isArray(u.history)) totalWatched += u.history.length;
+      totalWatched += normalizeHistoryList(u.history).length;
       if (u.saved && typeof u.saved === "object") {
         totalSaved += Object.keys(u.saved).length;
       }
@@ -351,16 +355,35 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
   };
 
   const activityHistory = useMemo(() => {
-    if (!activityUser || !Array.isArray(activityUser.history)) return [];
-    return [...activityUser.history].sort(
-      (a, b) => (b.watchedAt || 0) - (a.watchedAt || 0),
-    );
+    if (!activityUser) return [];
+    return normalizeHistoryList(activityUser.history);
   }, [activityUser]);
 
   const activityWatchlist = useMemo(() => {
     if (!activityUser?.saved || typeof activityUser.saved !== "object") return [];
     return Object.values(activityUser.saved).filter(Boolean);
   }, [activityUser]);
+
+  if (!ownerAdmin) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "#ffffff",
+          color: "#111111",
+          fontFamily: "system-ui, -apple-system, sans-serif",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+        }}
+      >
+        <h1 style={{ fontSize: 28, fontWeight: 600, margin: 0 }}>
+          404 Not Found
+        </h1>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -495,23 +518,6 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
       </header>
 
       <main style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 32px 64px" }}>
-        {!ownerAdmin && (
-          <div
-            style={{
-              marginBottom: 18,
-              padding: "12px 16px",
-              borderRadius: 10,
-              border: "1px solid rgba(56, 189, 248, 0.28)",
-              background: "rgba(56, 189, 248, 0.08)",
-              color: "#bae6fd",
-              fontSize: 13,
-              lineHeight: 1.5,
-            }}
-          >
-            Watch Activity View — showing only users who signed up from{" "}
-            {new Date(SCOPED_ADMIN_SINCE_MS).toLocaleString()} onwards.
-          </div>
-        )}
         {/* Summary Stats */}
         <div
           style={{
@@ -649,17 +655,13 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
                     <th style={{ padding: "14px 18px" }}>User</th>
                     <th style={{ padding: "14px 18px" }}>UID</th>
                     <th style={{ padding: "14px 18px" }}>Last Login</th>
-                    <th style={{ padding: "14px 18px" }}>Recently Watched</th>
+                    <th style={{ padding: "14px 18px" }}>All Watched Movies &amp; Shows</th>
                     <th style={{ padding: "14px 18px", textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredUsers.map((u) => {
-                    const historyList = Array.isArray(u.history)
-                      ? [...u.history].sort(
-                          (a, b) => (b.watchedAt || 0) - (a.watchedAt || 0),
-                        )
-                      : [];
+                    const historyList = normalizeHistoryList(u.history);
                     const savedCount =
                       u.saved && typeof u.saved === "object"
                         ? Object.keys(u.saved).length
@@ -765,7 +767,7 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
                           {formatTimestamp(u.lastLogin)}
                         </td>
 
-                        <td style={{ padding: "15px 18px", minWidth: 260, maxWidth: 380 }}>
+                        <td style={{ padding: "15px 18px", minWidth: 280, maxWidth: 460 }}>
                           {historyList.length === 0 ? (
                             <span style={{ color: "#64748b", fontSize: 12.5 }}>
                               Nothing watched yet
@@ -781,7 +783,7 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
                                   marginBottom: 6,
                                 }}
                               >
-                                {historyList.slice(0, 3).map((item, idx) => (
+                                {historyList.map((item, idx) => (
                                   <span
                                     key={`${item.media_type}_${item.id}_${item.season}_${item.episode}_${idx}`}
                                     style={{
@@ -791,7 +793,7 @@ export default function AdminPage({ user, onExitAdmin, onOpenOfficial }) {
                                       background: "rgba(255,255,255,0.06)",
                                       border: "1px solid rgba(255,255,255,0.1)",
                                       color: "#f1f5f9",
-                                      maxWidth: 220,
+                                      maxWidth: 260,
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
                                       whiteSpace: "nowrap",

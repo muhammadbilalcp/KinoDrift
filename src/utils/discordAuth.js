@@ -1,6 +1,7 @@
 // Public Discord Application IDs (safe for frontend use; ZERO secrets or bot tokens)
 export const DISCORD_CLIENT_ID = "1586600844160139387";
 export const DISCORD_GUILD_ID = "1583066541346263163";
+export const DISCORD_INVITE_URL = "https://discord.com/invite/KjMvJYnnM8";
 
 const DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
 const DISCORD_ME_URL = "https://discord.com/api/v10/users/@me";
@@ -76,8 +77,8 @@ function saveSessionAccessToken(token) {
 function getSessionAccessToken() {
   try {
     return (
-      sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
       localStorage.getItem(TOKEN_STORAGE_KEY) ||
+      sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
       ""
     );
   } catch {

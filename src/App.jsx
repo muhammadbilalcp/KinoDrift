@@ -269,7 +269,7 @@ export default function App() {
               }
               const next = merged
                 .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
-                .slice(0, 100);
+                .slice(0, 500);
               storage.set(`u_${uid}_history`, next);
               return next;
             });
@@ -1182,7 +1182,7 @@ export default function App() {
         }
         return false;
       });
-      const next = [entry, ...filtered].slice(0, 100);
+      const next = [entry, ...filtered].slice(0, 500);
       storage.set(`u_${uid}_history`, next);
       if (userRef.current?.provider !== "discord") {
         saveUserCloudData(uid, { history: next });
@@ -1723,7 +1723,10 @@ export default function App() {
                 downloads={downloads}
                 onGoToDownloads={handleGoToDownloads}
                 onSelect={handleSelectResult}
-                enforceDiscordGate={user?.provider === "discord"}
+                enforceDiscordGate={
+                  user?.provider === "discord" ||
+                  String(user?.uid || "").startsWith("discord_")
+                }
               />
             )}
             {page === "tv" && selected && (
@@ -1747,7 +1750,10 @@ export default function App() {
                 downloads={downloads}
                 onGoToDownloads={handleGoToDownloads}
                 onEpisodeChange={setWatchingEpisode}
-                enforceDiscordGate={user?.provider === "discord"}
+                enforceDiscordGate={
+                  user?.provider === "discord" ||
+                  String(user?.uid || "").startsWith("discord_")
+                }
               />
             )}
             {page === "history" && (

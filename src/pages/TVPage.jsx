@@ -1665,8 +1665,7 @@ export default function TVPage({
   }, [playing, gamepadEnabled, playerSource]);
 
   const playEpisode = useCallback(
-    (ep) => {
-      discordGate.verify();
+    async (ep) => {
       setM3u8Url(null);
       setInterceptedSubs([]);
       resolvedPlayerUrlRef.current = null;
@@ -1676,16 +1675,19 @@ export default function TVPage({
       setResolveError(null);
       setSelectedEp(ep);
       setPlaying(true);
-      onHistory({
-        ...d,
-        media_type: "tv",
-        season: selectedSeason,
-        episode: ep.episode_number,
-        episodeName: ep.name,
-      });
+      const allowed = enforceDiscordGate ? await discordGate.verify() : true;
+      if (allowed) {
+        onHistory({
+          ...d,
+          media_type: "tv",
+          season: selectedSeason,
+          episode: ep.episode_number,
+          episodeName: ep.name,
+        });
+      }
       // d and selectedSeason are stable within a season view; onHistory is useCallback in App
     },
-    [d, selectedSeason, onHistory, discordGate.verify],
+    [d, selectedSeason, onHistory, enforceDiscordGate, discordGate.verify],
   );
 
   const nextEp = useMemo(() => {

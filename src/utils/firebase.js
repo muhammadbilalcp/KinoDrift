@@ -22,8 +22,6 @@ import {
   deleteDoc,
   collection,
   getDocs,
-  query,
-  where,
   serverTimestamp,
 } from "firebase/firestore";
 
@@ -40,13 +38,8 @@ const firebaseConfig = {
 // Admin access gate for the secret /admin dashboard and /official management panel
 export const ADMIN_UID = "PASTE_YOUR_UID_HERE";
 export const OWNER_ADMIN_EMAIL = "mongolance080@gmail.com";
-export const SCOPED_ADMIN_EMAIL = "offscreenstudios87@gmail.com";
-export const ADMIN_EMAILS = [OWNER_ADMIN_EMAIL, SCOPED_ADMIN_EMAIL];
+export const ADMIN_EMAILS = [OWNER_ADMIN_EMAIL];
 export const ADMIN_EMAIL = OWNER_ADMIN_EMAIL;
-
-// Scoped admin (offscreenstudios87@gmail.com) sees ONLY users who sign up from this moment onwards.
-export const SCOPED_ADMIN_SINCE_ISO = "2026-12-29T11:17:38.000Z";
-export const SCOPED_ADMIN_SINCE_MS = 1798543058000;
 
 export function isOwnerAdmin(user) {
   if (!user || user.provider === "discord") return false;
@@ -62,17 +55,8 @@ export function isOwnerAdmin(user) {
   );
 }
 
-export function isScopedAdmin(user) {
-  if (!user || user.provider === "discord") return false;
-  if (user.uid && user.uid.startsWith("discord_")) return false;
-  return (
-    Boolean(user.email) &&
-    user.email.toLowerCase() === SCOPED_ADMIN_EMAIL.toLowerCase()
-  );
-}
-
 export function isAdminUser(user) {
-  return isOwnerAdmin(user) || isScopedAdmin(user);
+  return isOwnerAdmin(user);
 }
 
 export const app = initializeApp(firebaseConfig);
@@ -104,7 +88,7 @@ export async function syncUserProfile(user, { isNewUser = false } = {}) {
       lastLogin: serverTimestamp(),
     };
     const metaCreatedMs = Date.parse(user.metadata?.creationTime || "");
-    if (isNewUser || (!Number.isNaN(metaCreatedMs) && metaCreatedMs >= SCOPED_ADMIN_SINCE_MS)) {
+    if (isNewUser || !Number.isNaN(metaCreatedMs)) {
       payload.createdAtMs = !Number.isNaN(metaCreatedMs)
         ? metaCreatedMs
         : Date.now();
@@ -295,18 +279,6 @@ export async function cleanupRemovedSeedUsers() {
 // Admin helpers: list, update, and delete documents in `users` collection
 export async function fetchAllUsers() {
   const snapshot = await getDocs(collection(db, "users"));
-  return snapshot.docs.map((d) => ({
-    uid: d.id,
-    ...d.data(),
-  }));
-}
-
-export async function fetchScopedUsers(sinceMs = SCOPED_ADMIN_SINCE_MS) {
-  const q = query(
-    collection(db, "users"),
-    where("createdAtMs", ">=", sinceMs),
-  );
-  const snapshot = await getDocs(q);
   return snapshot.docs.map((d) => ({
     uid: d.id,
     ...d.data(),

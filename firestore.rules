@@ -18,12 +18,6 @@ service cloud.firestore {
         request.auth.token.email == 'mongolance080@gmail.com';
     }
 
-    function isScopedAdmin() {
-      return isSignedIn() &&
-        request.auth.token.email_verified == true &&
-        request.auth.token.email == 'offscreenstudios87@gmail.com';
-    }
-
     function isValidSubmission() {
       let d = request.resource.data;
       return d.keys().hasAll(['type', 'name', 'email', 'subject', 'category', 'message', 'status']) &&
@@ -37,12 +31,9 @@ service cloud.firestore {
         (!('targetUrl' in d) || (d.targetUrl is string && d.targetUrl.size() <= 500));
     }
 
-    // Existing KinoDrift user profiles & synced watch data
-    // Scoped admin (offscreenstudios87@gmail.com) can ONLY read users who signed up from 2026-12-29T11:17:38.000Z onwards.
+    // Existing KinoDrift user profiles & synced watch data (owner user or sole owner admin)
     match /users/{uid} {
-      allow read: if isOwner(uid) ||
-        isOwnerAdmin() ||
-        (isScopedAdmin() && resource.data.createdAtMs >= 1798543058000);
+      allow read: if isOwner(uid) || isOwnerAdmin();
       allow write: if isOwner(uid) || isOwnerAdmin();
     }
 
